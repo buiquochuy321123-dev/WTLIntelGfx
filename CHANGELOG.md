@@ -9,6 +9,11 @@ Versions are the kext's `CFBundleVersion`. "Booted" means the version ran on the
   a power change queued at boot could fault on it (NullMoth's nvidia-macos-driver issue 555 shows the panic on other
   laptops). Not run on hardware: check that the kernel log of a boot with NMIntelFB shows the panel published and no
   panic in `IOFramebuffer::powerStateWillChangeTo`.
+- NMIntelFB takes its boot guard count back when `IOFramebuffer::start` fails. The count is written before the start
+  so that a hang cannot lose it, but a start that returns false has not hung, and after two such starts in a row the
+  guard switched the driver off with nothing left to clear it. A boot that hangs still counts. Not run on hardware,
+  and a failing `IOFramebuffer::start` cannot be forced: after a normal boot `nvram nmintelfb-starts` has to read 0
+  (WindowServer cleared it), and if a start ever fails the log shows "boot guard: start declined, count back to".
 
 ## Unreleased (plugin, booted: N-384, 2026-11-26)
 

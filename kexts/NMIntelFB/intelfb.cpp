@@ -42,12 +42,25 @@ static bool nmifbGuardTripped()
     IORegistryEntry *o = IORegistryEntry::fromPath("/options", gIODTPlane); if (!o) return false;
     bool t = nmifbGuardStarts(o) >= 2; o->release(); return t;
 }
-static void nmifbGuardCount()
+static bool nmifbGuardCount()
+{
+    IORegistryEntry *o = IORegistryEntry::fromPath("/options", gIODTPlane); if (!o) return false;
+    bool written = false;
+    unsigned char n = (unsigned char)(nmifbGuardStarts(o) + 1);
+    if (OSData *d = OSData::withBytes(&n, 1)) { if ((written = o->setProperty(NMIFB_GUARD_VAR, d))) IFBLOG("boot guard: start %u without WindowServer so far (off after 2)", n); d->release(); }
+    if (IODTNVRAM *nv = OSDynamicCast(IODTNVRAM, o)) nv->sync();   // a hang right after the start must not lose the count
+    o->release();
+    return written;
+}
+// A start that returned false has not hung: it takes back the count it wrote, so clean declines never add up to the two
+// starts that switch the driver off (nothing clears the count once the driver is off).
+static void nmifbGuardUndo()
 {
     IORegistryEntry *o = IORegistryEntry::fromPath("/options", gIODTPlane); if (!o) return;
-    unsigned char n = (unsigned char)(nmifbGuardStarts(o) + 1);
-    if (OSData *d = OSData::withBytes(&n, 1)) { if (o->setProperty(NMIFB_GUARD_VAR, d)) IFBLOG("boot guard: start %u without WindowServer so far (off after 2)", n); d->release(); }
-    if (IODTNVRAM *nv = OSDynamicCast(IODTNVRAM, o)) nv->sync();   // a hang right after the start must not lose the count
+    unsigned n = nmifbGuardStarts(o);
+    unsigned char m = (unsigned char)(n ? n - 1 : 0);
+    if (OSData *d = OSData::withBytes(&m, 1)) { if (o->setProperty(NMIFB_GUARD_VAR, d)) IFBLOG("boot guard: start declined, count back to %u", m); d->release(); }
+    if (IODTNVRAM *nv = OSDynamicCast(IODTNVRAM, o)) nv->sync();
     o->release();
 }
 // Step breadcrumb (I-090: a hang that left no log): each stage writes "nmintelfb-step" and syncs NVRAM at once, so the
@@ -425,11 +438,12 @@ bool NMIntelFB::start(IOService *provider)
         fApertureBase = cbase; fSurf = 0; fApertureLen = (IOPhysicalLength)fRowBytes * fHeight;
     }
     if (nmifbStep(7, "framebuffer start")) { OSSafeReleaseNULL(fMMIO); fRegs = nullptr; return false; }
-    nmifbGuardCount();   // only a start that is about to publish can fail WindowServer; a clean decline is not a strike
+    // only a start that is about to publish can fail WindowServer; a clean decline is not a strike
+    bool counted = nmifbGuardCount();
     // both properties go in before IOFramebuffer::start, as in the virtual path above
     setProperty("IOFBDependentID", 0x4E56524D00000001ull, 64);
     setProperty("IOFBDependentIndex", 4ull, 32);
-    if (!IOFramebuffer::start(provider)) { OSSafeReleaseNULL(fMMIO); fRegs = nullptr; return false; }
+    if (!IOFramebuffer::start(provider)) { if (counted) nmifbGuardUndo(); OSSafeReleaseNULL(fMMIO); fRegs = nullptr; return false; }
     // Head 4 of the NVIDIA accelerator (NVAccel): WindowServer composites this panel on the NVIDIA card and the
     // display pipe copies each frame into fSurfMap. Without NVAccel the panel stays a plain framebuffer.
     // The kernel mapping of the surface is made only when NVAccel asks for the scanout (head 4 copy path): a

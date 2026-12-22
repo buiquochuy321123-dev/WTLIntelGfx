@@ -1,5 +1,6 @@
 // One boot of NMIntelFB's boot guard, with the real functions from kexts/NMIntelFB/intelfb.cpp (nmifb_guard.inc).
-// usage: nmifb_guard_test <state file> <clear|noclear>
+// usage: nmifb_guard_test <state file> <clear|noclear|decline>
+// decline: the start counted and then returned false (a clean decline, nothing hung), so it takes its count back
 // The state file stands for NVRAM: it keeps what setProperty wrote and ignores removeProperty.
 // <wtl> project: xegfx | author: watchthelight </wtl>
 #include "iokit_stub.h"
@@ -15,8 +16,9 @@ int main(int argc, char **argv)
     bool t = nmifbGuardTripped();
     printf("tripped=%d\n", t);
     if (!t) {
-        nmifbGuardCount();
+        bool counted = nmifbGuardCount();
         printf("synced_after_count=%d\n", gOptions.synced > 0);
+        if (!strcmp(argv[2], "decline") && counted) nmifbGuardUndo();
         if (!strcmp(argv[2], "clear")) nmifbGuardClear();
     }
     int stored = guardValue();
