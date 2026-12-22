@@ -20,9 +20,9 @@ Versions are the kext's `CFBundleVersion`. "Booted" means the version ran on the
 - `bus_dma_tag_create` returns ENXIO for a device tag while VT-d is active; `xegfx.allow_iommu=1` overrides. Not run
   on hardware.
 - `XG_THREAD_ABORTSAFE` is 2 as in XNU, checked at compile time. Not run on hardware.
-- Kernel vmap enters every page of a mapping up to the point it is used (PR 46, thanks guish207423-ux), a failed wire
-  now fails the mapping, and the stage 1 self test maps 3 + 1 + 5 pages and checks each is entered. Not run on
-  hardware.
+- Kernel vmap enters every page of a mapping built from several physical ranges before it is used (PR 46, thanks
+  guish207423-ux), a failed wire now fails the mapping, and the stage 1 self test maps 3 + 1 + 5 pages and checks each
+  is entered. A mapping of one range is not touched: xnu wires it as a whole. Not run on hardware.
 - `idr_preload` no longer allocates while pinned (new overlay `xkpi/src/lkpi/linux_idr.c`; the idea was reported by
   rodgod-rr/XeGfx-intel-drivers). Not run on hardware.
 - `critical_exit_KBI` drops the count after the unlock, which stops a self-deadlock when an interrupt arrives between
