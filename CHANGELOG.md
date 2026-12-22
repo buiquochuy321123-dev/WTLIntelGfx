@@ -2,6 +2,16 @@
 
 Versions are the kext's `CFBundleVersion`. "Booted" means the version ran on the test laptop (Legion 5 15IAX10, Arrow Lake iGPU `8086:7D67`); "built" means it compiled and has not been run. Prereleases with a binary: v0.0.27, v0.0.35, v0.0.36, v0.0.38, v0.0.45, v0.0.46 and v0.0.47.
 
+## Unreleased (shim, tested on a host against stubs, not compiled as whole files, not run on hardware)
+
+- The GuC message handlers check what the firmware sends. A deregister-done message for a context that was not
+  waiting for one is refused with `-EPROTO` and no longer changes the submission count, and the engine lookup returns
+  nothing for a class or instance outside its table. Both changes are from Linux (a36b5f39809d and 8f8c07d1eeaa, MIT).
+- The arrays that `xg_map_ranges` builds for a GEM mapping come from `kvcalloc`, not `kcalloc`, so a large mapping
+  no longer needs contiguous memory. Mountainatic/ArrowWhatever reported such failures after a long uptime.
+  If that allocation itself fails, the shim now panics (`M_WAITOK`) where it used to return `-ENOMEM`; this is much
+  rarer than the old contiguous-memory failure.
+
 ## Unreleased (plugin, booted: N-384, 2026-11-26)
 
 - Metal plugin: a texture barrier now refreshes the self-read snapshot. The finding is jxy333967's
