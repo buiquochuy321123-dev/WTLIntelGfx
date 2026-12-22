@@ -880,6 +880,7 @@ public:
             fRegLock = IOLockAlloc();
 #ifdef NMX_XEGFX
             fBootLock = IOLockAlloc();
+            if (!gXeVaLock) gXeVaLock = IOLockAlloc();   // before any client can ask for an address
 #endif
             ALOG("multi-head: up to %u heads, registration lock %p%s", kNvMaxFB, fRegLock,
                  fRegLock ? "" : " -- NULL: two sysctl writers could interleave a registration");
@@ -2639,8 +2640,7 @@ static unsigned long long nvAccelGpuVaAlloc(IOAccelMemoryMap *map,
     if (mm->fGpuVa) return mm->fGpuVa;
 #ifdef NMX_XEGFX
     {
-        if (!gXeVaLock) gXeVaLock = IOLockAlloc();
-        if (!gXeVaLock) return 0;
+        if (!gXeVaLock) return 0;   // created in start()
         IOLockLock(gXeVaLock);
         if (!gXeVa) gXeVa = IORangeAllocator::withRange(0x10000000000ull, 0, 0, IORangeAllocator::kLocking);
         IORangeScalar va = 0;
