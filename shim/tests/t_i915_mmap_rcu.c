@@ -33,6 +33,7 @@ struct { int x; } xg_maps, xg_maps_lock;
 #define min(a, b) ((a) < (b) ? (a) : (b))
 static void *kzalloc(unsigned long n, int f) { return 0; }
 static void kfree(void *p) {}
+static void kvfree(void *p) {}
 static void list_add(void *a, void *b) {}
 static void mutex_lock(void *m) {}
 static void mutex_unlock(void *m) {}
