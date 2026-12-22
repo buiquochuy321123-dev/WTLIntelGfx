@@ -1708,7 +1708,8 @@ xg_pci_dma_segs(bus_dma_tag_t dmat, bus_dma_segment_t **segs)
 		*segs = dmat->segments;
 		return (MIN(dmat->common.nsegments, XG_PCI_DMA_SEGS));
 	}
-	return (dmat->common.nsegments);
+	/* nsegments is a u_int and BUS_SPACE_UNRESTRICTED is ~0: as an int it would be -1 and every load would fail */
+	return ((int)MIN(dmat->common.nsegments, (u_int)INT_MAX));
 }
 
 static int
@@ -1751,7 +1752,11 @@ xg_pci_dma_load_buffer(bus_dma_tag_t dmat, bus_dmamap_t map, void *buf, bus_size
 	/* kernel buffers only: there are no user pmaps on the XNU side, so pmap is not looked at */
 	while (buflen > 0) {
 		len = MIN(PAGE_SIZE - (va & PAGE_MASK), buflen);
-		if ((error = xg_pci_dma_load_phys(dmat, map, pmap_kextract(va), len, flags, segs, segp)) != 0)
+		vm_paddr_t pa = pmap_kextract(va);
+
+		if (pa == 0)
+			return (EFAULT);	/* no physical page behind this address: a device must not get address 0 */
+		if ((error = xg_pci_dma_load_phys(dmat, map, pa, len, flags, segs, segp)) != 0)
 			return (error);
 		va += len;
 		buflen -= len;
