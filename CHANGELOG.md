@@ -2,7 +2,7 @@
 
 Versions are the kext's `CFBundleVersion`. "Booted" means the version ran on the test laptop (Legion 5 15IAX10, Arrow Lake iGPU `8086:7D67`); "built" means it compiled and has not been run. Prereleases with a binary: v0.0.27, v0.0.35, v0.0.36, v0.0.38, v0.0.45, v0.0.46 and v0.0.47.
 
-## Unreleased (plugin, booted: N-384, 2026-11-26)
+## Unreleased
 
 - `tools/igfx/igfx_timeline.py` (host only, not run on hardware): reads a kernel log, dmesg, unified-log export or ioreg
   dump of a boot with XeGfx and lists the stages from match to first flip with the time of each, the gap to the stage
@@ -13,6 +13,8 @@ Versions are the kext's `CFBundleVersion`. "Booted" means the version ran on the
   says "not shown by this input" instead of calling them missing. On the 182 public logs that name XeGfx it
   finds a stage line in 87 and finishes all of them in 1.3 s. The accelerator stage is proved only by lines printed after
   a successful start, never by a probe or a refusal. It reads UTF-16 logs.
+
+## Unreleased (plugin, booted: N-384, 2026-11-26)
 
 - Metal plugin: a texture barrier now refreshes the self-read snapshot. The finding is jxy333967's
   (samwu07/xegfx-thinkbook14plus-mtl issue 2), and a tester's rendering faults on a Core Ultra 5 225H went away with
