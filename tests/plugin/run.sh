@@ -46,4 +46,38 @@ printf '%s\n' '// @synchronized in a comment' 'static unsigned long long nvmtl_g
 trace_id_lock_ok "$out/trace_old.m"; [ $? = 1 ] && echo "ok   the check flags @synchronized on the object" || { echo "FAIL the check does not flag the old shape"; rc=1; }
 trace_id_lock_ok "$out/trace_new.m"; [ $? = 0 ] && echo "ok   the check passes a private lock (and a class lock elsewhere)" || { echo "FAIL the check flags a private lock"; rc=1; }
 trace_id_lock_ok "$root/plugin/NVMTLObjects.m"; [ $? = 0 ] && echo "ok   nvmtl_global_trace_id takes a private lock" || { echo "FAIL nvmtl_global_trace_id locks the app's object or takes no lock"; rc=1; }
+# drawable presents run on a serial queue of their own, not inline in the retire path: -[CAMetalDrawable present] takes the
+# layer lock that -[CAMetalLayer nextDrawable] holds, and the Metal HUD waits inside nextDrawable for a command buffer that
+# is queued behind the one presenting. NVMTL_PRESENT_INLINE=1 is the only way back to the inline loop, and release builds,
+# which drop every other NVMTL_ variable, must keep it.
+present_queue_ok() {
+    grep -q 'dispatch_queue_create("nvmtl.present"' "$1" || return 1
+    [ "$(grep -c 'in _presentations) action();' "$1")" = 1 ] || return 1
+    grep 'in _presentations) action();' "$1" | grep -q 'if (inl)' || return 1
+    return 0
+}
+printf '%s\n' '    if (!error) {' '        for (dispatch_block_t action in _presentations) action();' '    }' > "$out/present_old.m"
+printf '%s\n' 'presentQ = dispatch_queue_create("nvmtl.present", NULL);' \
+    'if (inl) { for (dispatch_block_t action in _presentations) action(); }' \
+    'else { dispatch_async(presentQ, ^{ for (dispatch_block_t action in actions) action(); }); }' > "$out/present_new.m"
+present_queue_ok "$out/present_old.m" && { echo "FAIL the check passes the inline present"; rc=1; } || echo "ok   the check flags the inline present"
+present_queue_ok "$out/present_new.m" && echo "ok   the check passes the queued present" || { echo "FAIL the check flags the queued present"; rc=1; }
+present_queue_ok "$root/plugin/NVMTLEventSync.m" && echo "ok   the retire path presents on nvmtl.present" || { echo "FAIL the retire path presents inline"; rc=1; }
+# the exemption must sit inside nvmtl_conf_knobs, the function that wipes the environment, and skip the entry (continue)
+inline_kept_ok() {
+    b=$(sed -n '/^__attribute__((constructor)) static void nvmtl_conf_knobs/,/^}/p' "$1" | grep -v '^ *//')
+    case "$b" in *nvmtl_conf_knobs*) ;; *) return 2 ;; esac
+    printf '%s\n' "$b" | grep 'NVMTL_PRESENT_INLINE=' | grep -q 'continue'
+}
+printf '%s\n' '__attribute__((constructor)) static void nvmtl_conf_knobs(void)' '{' '  if (!strncmp(*e, "NVMTL_", 6)) { unsetenv(*e); }' '}' > "$out/knobs_old.m"
+printf '%s\n' '__attribute__((constructor)) static void nvmtl_conf_knobs(void)' '{' '  // NVMTL_PRESENT_INLINE= is kept, continue' '  if (!strncmp(*e, "NVMTL_", 6)) { unsetenv(*e); }' '}' > "$out/knobs_comment.m"
+printf '%s\n' 'static void other(void) { if (!strncmp(*e, "NVMTL_PRESENT_INLINE=", 21)) continue; }' \
+    '__attribute__((constructor)) static void nvmtl_conf_knobs(void)' '{' '  if (!strncmp(*e, "NVMTL_", 6)) { unsetenv(*e); }' '}' > "$out/knobs_elsewhere.m"
+printf '%s\n' '__attribute__((constructor)) static void nvmtl_conf_knobs(void)' '{' '  if (!strncmp(*e, "NVMTL_", 6)) {' \
+    '    if (!strncmp(*e, "NVMTL_PRESENT_INLINE=", 21)) continue;' '    unsetenv(*e); }' '}' > "$out/knobs_new.m"
+inline_kept_ok "$out/knobs_old.m" && { echo "FAIL the check passes a wipe with no exemption"; rc=1; } || echo "ok   the check flags a wipe with no exemption"
+inline_kept_ok "$out/knobs_comment.m" && { echo "FAIL the check passes an exemption that is only a comment"; rc=1; } || echo "ok   the check flags an exemption that is only a comment"
+inline_kept_ok "$out/knobs_elsewhere.m" && { echo "FAIL the check passes an exemption outside the wipe"; rc=1; } || echo "ok   the check flags an exemption outside the wipe"
+inline_kept_ok "$out/knobs_new.m" && echo "ok   the check passes an exemption inside the wipe" || { echo "FAIL the check flags an exemption inside the wipe"; rc=1; }
+inline_kept_ok "$root/plugin/NVMTLObjects.m" && echo "ok   release builds keep NVMTL_PRESENT_INLINE" || { echo "FAIL release builds drop NVMTL_PRESENT_INLINE"; rc=1; }
 exit $rc
