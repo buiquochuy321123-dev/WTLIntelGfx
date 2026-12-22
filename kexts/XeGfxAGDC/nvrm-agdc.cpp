@@ -366,6 +366,18 @@ static void nvdaAgdcScan(IOService *pci)
 
 static SInt32 gAgdcBusy = 0;
 static void nvdaAgdcWorkBody(void);
+// AppleGraphicsDeviceControl_re.h declares the base class with the size it has in one macOS build (0x110). Our class
+// adds fields behind it, so on a build where the real class is another size they would overlay its members: derive
+// from it only when the size the OS registered for the class is the one the header assumes.
+static bool agdcBaseSizeOk(unsigned long have, unsigned long ours) { return have && have == ours; }
+static unsigned long agdcBaseSizeInKernel(void)
+{
+    const OSSymbol *n = OSSymbol::withCStringNoCopy("AppleGraphicsDeviceControl");
+    const OSMetaClass *mc = n ? OSMetaClass::getMetaClassWithName(n) : nullptr;
+    unsigned long sz = mc ? mc->getClassSize() : 0;
+    if (n) n->release();
+    return sz;
+}
 static void nvdaAgdcWork(thread_call_param_t, thread_call_param_t)
 {
     OSIncrementAtomic(&gAgdcBusy); nvdaAgdcWorkBody(); OSDecrementAtomic(&gAgdcBusy);
@@ -375,6 +387,11 @@ static void nvdaAgdcWorkBody(void)
     if (gAgdcWant == 1 && !gAgdc) {
         IOService *pci = nullptr, *fb = nullptr; nvdaAgdcTargets(&pci, &fb);
         if (!pci || !fb) { gAgdcState = -1; FBLOG("AGDC: no PCI device or no framebuffer yet (pci %p fb %p)", pci, fb); return; }
+        if (!agdcBaseSizeOk(agdcBaseSizeInKernel(), sizeof(AppleGraphicsDeviceControl))) {
+            gAgdcState = -6;
+            FBLOG("AGDC: the OS's AppleGraphicsDeviceControl is %lu bytes, this build assumes %lu: not starting", agdcBaseSizeInKernel(), (unsigned long)sizeof(AppleGraphicsDeviceControl));
+            nvdaAgdcDropFB(); return;
+        }
         nvdaAgdcScan(pci);
         NVDADeviceControl *d = OSTypeAlloc(NVDADeviceControl);
         if (!d) { gAgdcState = -2; FBLOG("AGDC: alloc failed"); nvdaAgdcDropFB(); return; }
