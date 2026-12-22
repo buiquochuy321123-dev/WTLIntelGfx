@@ -5,6 +5,8 @@
 # <wtl> project: xegfx | author: watchthelight </wtl>
 cd "$(dirname "$0")" || exit 1
 fail=0; ran=0
+# A CR at the end of a line breaks a shell test under bash on Linux and macOS.
+if grep -lI "$(printf '\r')" ./*.py ./*.sh ./host/* 2>/dev/null; then echo "CR line endings in the files above"; exit 1; fi
 for t in test_*.py test_*.sh; do
   [ -e "$t" ] || continue
   n=${t%.*}
