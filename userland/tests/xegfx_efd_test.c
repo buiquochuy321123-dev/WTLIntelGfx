@@ -138,6 +138,36 @@ static void t_recycled_number(void)
     close(drm);
 }
 
+/* the DRM file of a sync stand-in was closed and its number opened again: the sweep must not touch the new file */
+static void t_drm_fd_reused(void)
+{
+    int drm = open("/dev/null", O_RDONLY), other, s, n, i, hits = 0;
+
+    reset();
+    s = syncobj_export(drm, 5);
+    CHECK(s >= 0, "export");
+    close(drm);
+    other = open("/dev/zero", O_RDONLY);
+    CHECK(other == drm, "number not reused (%d, %d)", drm, other);
+    close(s);
+    n = prime_export(other, 9);
+    CHECK(n >= 0, "second export");
+    for (i = 0; i < n_destroyed; i++)
+        if (destroyed[i].fd == other)
+            hits++;
+    CHECK(hits == 0, "%d SYNCOBJ_DESTROY sent to a file that is not the stand-in's", hits);
+    close(other);
+
+    /* the DRM file is still open: its syncobj is destroyed, on that file */
+    reset();
+    drm = open("/dev/null", O_RDONLY);
+    s = syncobj_export(drm, 5);
+    close(s);
+    n = prime_export(drm, 9);
+    CHECK(n_destroyed == 1 && destroyed[0].fd == drm, "destroyed %d, on fd %d (drm %d)", n_destroyed, destroyed[0].fd, drm);
+    close(drm);
+}
+
 /* live stand-ins stay, a closed one with a number that is not reused is swept */
 static void t_good_cases(void)
 {
@@ -165,6 +195,7 @@ static void t_good_cases(void)
 int main(void)
 {
     t_recycled_number();
+    t_drm_fd_reused();
     t_good_cases();
     reset();
     printf(fails ? "xegfx_efd_test: %d failures\n" : "xegfx_efd_test: ok\n", fails);

@@ -27,7 +27,7 @@
    kwargs : libdrm_kw,
 --- a/xf86drm_xegfx.c
 +++ b/xf86drm_xegfx.c
-@@ -0,0 +1,391 @@
+@@ -0,0 +1,395 @@
 +/*
 + * SPDX-License-Identifier: MIT
 + *
@@ -83,6 +83,7 @@
 +    ino_t ino;
 +    int kind;
 +    int drm_fd;
++    dev_t drm_rdev;     /* of drm_fd when the entry was made: the number may name another open since */
 +    uint32_t handle;    /* GEM handle for a dma-buf, syncobj otherwise */
 +};
 +
@@ -183,10 +184,12 @@
 +    return fstat(e->fd, &st) == 0 && S_ISFIFO(st.st_mode) && st.st_dev == e->dev && st.st_ino == e->ino;
 +}
 +
-+/* with xg_lock held: forget entry i, and its syncobj */
++/* with xg_lock held: forget entry i, and its syncobj unless its DRM file is gone (the syncobj went with it) */
 +static void drop(int i)
 +{
-+    if (xg_tab[i].kind != XG_DMABUF)
++    struct stat st;
++
++    if (xg_tab[i].kind != XG_DMABUF && fstat(xg_tab[i].drm_fd, &st) == 0 && st.st_rdev == xg_tab[i].drm_rdev)
 +        syncobj_destroy(xg_tab[i].drm_fd, xg_tab[i].handle);
 +    xg_tab[i] = xg_tab[--xg_n];
 +}
@@ -208,6 +211,7 @@
 +    e.fd = p[0];
 +    e.dev = st.st_dev;
 +    e.ino = st.st_ino;
++    e.drm_rdev = fstat(drm_fd, &st) == 0 ? st.st_rdev : 0;
 +    pthread_mutex_lock(&xg_lock);
 +    /*
 +     * stand-ins the caller has closed since: their numbers now name something else, or nothing. The kernel has just
