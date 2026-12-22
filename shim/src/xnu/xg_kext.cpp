@@ -107,7 +107,7 @@ static int gHold;
  * while a stage runs, "xegfx-step" gets the stage, the breadcrumb and the newest console line, synced at once.
  */
 static thread_call_t gTraceCall;
-static bool gTraceOn;
+static bool gTraceOn, gTraceSysctl, gTraceStage;
 static char gLast[600];	/* the newest console lines, oldest dropped first */
 static unsigned gLastSeq, gTraceSeq;
 static char gAccel[96];	/* XeGfxAccel's breadcrumb (xgTrace), NVRAM xegfx-accel */
@@ -569,6 +569,50 @@ xg_fbmove_stage4(void)
 	return rc;
 }
 
+/*
+ * The NVRAM trace has two owners: a stage with xegfx.nvram_trace=1 in debug.xegfx_env (for the length of the stage) and
+ * the debug.xegfx_trace sysctl (until written 0). gTraceOn is "the thread call runs" and is set while either wants it.
+ */
+static void
+xg_trace_update(void)
+{
+	bool want = gTraceSysctl || gTraceStage;
+
+	if (want && !gTraceOn) {
+		gTraceOn = true;
+		xg_trace_write();
+		thread_call_enter(gTraceCall);
+	} else if (!want && gTraceOn) {
+		gTraceOn = false;
+		thread_call_cancel(gTraceCall);
+		xg_trace_write();	/* the end state, s0 */
+	}
+}
+
+static bool
+xg_trace_stage_begin(bool env)
+{
+	gTraceStage = env;
+	xg_trace_update();
+	return env;
+}
+
+static void
+xg_trace_stage_end(bool env)
+{
+	if (!env)
+		return;
+	gTraceStage = false;
+	xg_trace_update();
+}
+
+static void
+xg_trace_sysctl_set(bool on)
+{
+	gTraceSysctl = on;
+	xg_trace_update();
+}
+
 static int
 xg_run_stage(int s)
 {
@@ -578,12 +622,8 @@ xg_run_stage(int s)
 		return rc;
 	gRunning = s;
 	xg_progress = s * 10;
-	gTraceOn = xg_env_has("xegfx.nvram_trace=1");
+	bool stageTrace = xg_trace_stage_begin(xg_env_has("xegfx.nvram_trace=1"));
 	xg_spin_panic = !xg_env_has("xegfx.spin_panic=0");
-	if (gTraceOn) {
-		xg_trace_write();
-		thread_call_enter(gTraceCall);
-	}
 	/* xegfx.irqoff_check=0 turns the checker off: N-290 passed with it, is its 20 ms wakeup the fix? */
 	if (gIrqoffCall && !xg_env_has("xegfx.irqoff_check=0") && OSCompareAndSwap(0, 1, &gIrqoffArmed))
 		xg_irqoff_check(nullptr, nullptr);
@@ -636,11 +676,7 @@ xg_run_stage(int s)
 		rc = xg_accel_claim();
 	if (gWdogCall)
 		thread_call_cancel(gWdogCall);
-	if (gTraceOn) {
-		gTraceOn = false;
-		thread_call_cancel(gTraceCall);
-		xg_trace_write();	/* the stage's end state, s0 */
-	}
+	xg_trace_stage_end(stageTrace);
 	gRunning = 0;
 	return rc;
 }
@@ -768,14 +804,8 @@ xegfx_trace_sysctl(struct sysctl_oid *, void *, int, struct sysctl_req *req)
 
 	if (err || !req->newptr)
 		return err;
-	if (v && !gTraceOn && gTraceCall) {
-		gTraceOn = true;
-		xg_trace_write();
-		thread_call_enter(gTraceCall);
-	} else if (!v && gTraceOn) {
-		gTraceOn = false;
-		thread_call_cancel(gTraceCall);
-	}
+	if (gTraceCall)
+		xg_trace_sysctl_set(v != 0);
 	return 0;
 }
 static int
