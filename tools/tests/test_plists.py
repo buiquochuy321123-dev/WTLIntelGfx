@@ -23,6 +23,14 @@ def check_libs(kext, name='Info.plist'):
 for k in ('XeGfxIntelFB', 'NMIntelFB'): check_libs(k)
 check_libs('NMIntelFB', 'Info-virtual.plist')
 
+# A kext that subclasses IONDRVFramebuffer depends on IONDRVSupport, which lives in the system collection. With
+# OSBundleRequired set, kmutil may place the kext in the boot collection, where that superclass is missing; the
+# kext is installed into the auxiliary collection (build/xeintelfb-pkg), which needs no such key.
+for k in ('XeGfxIntelFB', 'NMIntelFB'):
+    p = plist(k)
+    if 'com.apple.iokit.IONDRVSupport' in p['OSBundleLibraries'] and 'OSBundleRequired' in p:
+        fails.append('%s declares OSBundleRequired %s but depends on IONDRVSupport' % (k, p['OSBundleRequired']))
+
 if fails:
     print('\n'.join('FAIL ' + f for f in fails)); sys.exit(1)
 print('ok: plists')
