@@ -28,6 +28,7 @@
 #include <IOKit/IODeviceTreeSupport.h>
 #include <IOKit/IOPlatformExpert.h>
 #include <libkern/c++/OSData.h>
+#include <IOKit/IONVRAM.h>
 #define NMIFB_GUARD_VAR "nmintelfb-starts"
 static unsigned nmifbGuardStarts(IORegistryEntry *o)
 {
@@ -46,11 +47,11 @@ static void nmifbGuardCount()
     IORegistryEntry *o = IORegistryEntry::fromPath("/options", gIODTPlane); if (!o) return;
     unsigned char n = (unsigned char)(nmifbGuardStarts(o) + 1);
     if (OSData *d = OSData::withBytes(&n, 1)) { if (o->setProperty(NMIFB_GUARD_VAR, d)) IFBLOG("boot guard: start %u without WindowServer so far (off after 2)", n); d->release(); }
+    if (IODTNVRAM *nv = OSDynamicCast(IODTNVRAM, o)) nv->sync();   // a hang right after the start must not lose the count
     o->release();
 }
 // Step breadcrumb (I-090: a hang that left no log): each stage writes "nmintelfb-step" and syncs NVRAM at once, so the
 // next boot reads the last stage reached with `nvram nmintelfb-step`. Boot-arg nmintelfbstop=N declines at stage N.
-#include <IOKit/IONVRAM.h>
 static bool nmifbStep(unsigned n, const char *tag)
 {
     char b[64]; snprintf(b, sizeof b, "%u %s", n, tag);
@@ -70,7 +71,12 @@ static void nmifbGuardClear()
 {
     static bool done; if (done) return; done = true;
     IORegistryEntry *o = IORegistryEntry::fromPath("/options", gIODTPlane); if (!o) return;
-    o->removeProperty(NMIFB_GUARD_VAR); o->release(); IFBLOG("boot guard cleared: WindowServer is active on the panel");
+    // removeProperty does not reach NVRAM (XeGfxIntelFB N-283): the count stayed, and good boots added up to the two
+    // starts that switch the driver off. A zero count is written the way the count itself is.
+    unsigned char z = 0;
+    if (OSData *d = OSData::withBytes(&z, 1)) { if (o->setProperty(NMIFB_GUARD_VAR, d)) IFBLOG("boot guard cleared: WindowServer is active on the panel"); d->release(); }
+    if (IODTNVRAM *nv = OSDynamicCast(IODTNVRAM, o)) nv->sync();
+    o->release();
 }
 
 // kmutil places a kext in a kernel collection only with a _kmod_info symbol (Xcode generates it; this build does not)
