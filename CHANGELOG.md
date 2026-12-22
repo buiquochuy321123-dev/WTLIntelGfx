@@ -4,6 +4,16 @@ Versions are the kext's `CFBundleVersion`. "Booted" means the version ran on the
 
 ## Unreleased (plugin, booted: N-384, 2026-11-26)
 
+- `tools/igfx/igfx_timeline.py` (host only, not run on hardware): reads a kernel log, dmesg, unified-log export or ioreg
+  dump of a boot with XeGfx and lists the stages from match to first flip with the time of each, the gap to the stage
+  before, the log line that proves it and the first stage that is missing or failed. `--compare A B` shows two boots
+  side by side and names the first difference. Each pattern names the shim, kext or i915 function that prints the line,
+  and `tools/igfx/test_igfx_timeline.py` fails when that text is gone from the source. A console log has no line for
+  some stages (GT wake without `xegfx.gtawake`, BAR and first submission outside the ioreg dictionaries); the tool
+  says "not shown by this input" instead of calling them missing. On the 182 public logs that name XeGfx it
+  finds a stage line in 87 and finishes all of them in 1.3 s. The accelerator stage is proved only by lines printed after
+  a successful start, never by a probe or a refusal. It reads UTF-16 logs.
+
 - Metal plugin: a texture barrier now refreshes the self-read snapshot. The finding is jxy333967's
   (samwu07/xegfx-thinkbook14plus-mtl issue 2), and a tester's rendering faults on a Core Ultra 5 225H went away with
   the same change. Writing 8192 to `/Library/GPUBundles/nvmtl/xe-live` turns it off for an A/B test. The test laptop
