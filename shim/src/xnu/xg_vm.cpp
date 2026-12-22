@@ -106,19 +106,21 @@ xg_vm_map_ranges(task_t task, const unsigned long long *pa, const unsigned long 
  * IOKit enters only the first page of each physical segment of a kernel mapping (populateDevicePager faults
  * once per segment), and vm_fault refuses to run with preemption off, so a page first touched under a
  * spinlock panics (issue #26). Wiring and unwiring the range enters every page here, in thread context,
- * without reading or writing their contents, which may be device memory.
+ * without reading or writing their contents, which may be device memory. False when the wire failed: the
+ * pages may be unentered, so the caller drops the mapping.
  */
-static void
+static bool
 xg_vm_prefault(IOMemoryMap *map, mach_vm_size_t size)
 {
 	IOReturn kr;
 
 	if ((kr = map->wireRange(kIODirectionInOut, 0, size)) != KERN_SUCCESS) {
-		xg_printf("xegfx: vm: wireRange 0x%x for a %llu byte kernel mapping, pages may stay unentered\n",
+		xg_printf("xegfx: vm: wireRange 0x%x for a %llu byte kernel mapping, mapping refused\n",
 		    kr, (unsigned long long)size);
-		return;
+		return false;
 	}
 	map->wireRange(kIODirectionNone, 0, size);
+	return true;
 }
 
 extern "C" xg_vm_xmem_t
@@ -168,8 +170,11 @@ xg_vm_map_ranges(task_t task, const unsigned long long *pa, const unsigned long 
 		md->release();
 		return nullptr;
 	}
-	if (task == kernel_task)
-		xg_vm_prefault(map, size);
+	if (task == kernel_task && !xg_vm_prefault(map, size)) {
+		map->release();
+		md->release();
+		return nullptr;
+	}
 	*addr = map->getAddress();
 	return xg_vm_xnew(md, map);
 }
@@ -229,7 +234,11 @@ xg_vm_x_map_at(xg_vm_xmem_t resv, void *va, const unsigned long long *pa, unsign
 		md->release();
 		return nullptr;
 	}
-	xg_vm_prefault(map, ptoa_64(n));
+	if (!xg_vm_prefault(map, ptoa_64(n))) {
+		map->release();
+		md->release();
+		return nullptr;
+	}
 	return xg_vm_xnew(md, map);
 }
 

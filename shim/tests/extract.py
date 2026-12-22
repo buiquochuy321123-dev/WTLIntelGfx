@@ -16,6 +16,10 @@ def grab(lines, name):
                     and not lines[j - 1].rstrip().endswith(";"):
                 j -= 1
         k = i
+        while k < len(lines) and not lines[k].startswith("{") and not lines[k].rstrip().endswith(";"):
+            k += 1
+        if k >= len(lines) or not lines[k].startswith("{"):
+            continue	# a prototype
         while k < len(lines) and lines[k].rstrip() != "}":
             k += 1
         if k >= len(lines):
