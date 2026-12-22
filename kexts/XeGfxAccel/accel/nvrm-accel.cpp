@@ -232,7 +232,7 @@ public:
                             OSObject *, void *) APPLE_KEXT_OVERRIDE {
         static IOService *res;
         if (sel != 0 || a->scalarInputCount != 3 || a->scalarOutputCount != 1) return kIOReturnBadArgument;
-        if (!res) { OSDictionary *m = serviceMatching("XeGfxResident"); if (m) res = waitForMatchingService(m, 1000ULL * 1000 * 1000); }
+        if (!res) { OSDictionary *m = serviceMatching("XeGfxResident"); if (m) { res = waitForMatchingService(m, 1000ULL * 1000 * 1000); m->release(); } }
         if (!res) return kIOReturnNotAttached;
         int err = EIO;
         const OSSymbol *fn = OSSymbol::withCStringNoCopy("xgDrmIoctl");
@@ -735,7 +735,7 @@ public:
 
         if (!fNVRM) {
             OSDictionary *m = serviceMatching("NVRM");
-            if (m) fNVRM = waitForMatchingService(m, 100ULL * 1000 * 1000);
+            if (m) { fNVRM = waitForMatchingService(m, 100ULL * 1000 * 1000); m->release(); }
         }
         if (!fNVRM) { ALOG("newUserClient(0x%x): no NVRM service", type); return kIOReturnNotAttached; }
 
@@ -1951,7 +1951,7 @@ static IOService *nvAccelNVRM()
     if (!a) return nullptr;
     if (!a->fNVRM) {
         OSDictionary *m = IOService::serviceMatching("NVRM");
-        if (m) a->fNVRM = IOService::waitForMatchingService(m, 100ULL * 1000 * 1000);
+        if (m) { a->fNVRM = IOService::waitForMatchingService(m, 100ULL * 1000 * 1000); m->release(); }
     }
     return a->fNVRM;
 }
