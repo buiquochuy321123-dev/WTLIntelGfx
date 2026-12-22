@@ -94,8 +94,9 @@ Versions are the kext's `CFBundleVersion`. "Booted" means the version ran on the
   `build_xegfx.sh` creates `out/` first, and `link.sh` stops when the GuC firmware is missing unless `XEGFX_NO_FW=1`.
   The package installers name the right uninstall switch (`XEINTELFB_MODE`, `XEACCEL_MODE`). Host tests only, not run
   on a Mac.
-- `xgprobe` stops retrying EAGAIN after 100 tries and checks the engine count against the length of the reply. Host
-  tests do not cover it, because it needs libdrm headers.
+- `xgprobe` stops retrying EAGAIN after 100 tries and checks the engine count against the length of the reply. A host
+  test (`tools/tests/test_xgprobe.sh`) covers the two functions `io()` and `engines_fit()`. The tool itself was not
+  built or run on a Mac, because it needs libdrm headers.
 - README says which folders were written for XeGfx, which are NullMoth's driver changed for Intel, and which come from
   other projects.
 
