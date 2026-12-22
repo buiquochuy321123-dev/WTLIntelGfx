@@ -23,6 +23,10 @@ the RB tree per node, OID_AUTO numbering, contexts, refcounted nodes, and remova
 - Tunables (CTLFLAG_TUN) come from boot-args under the oid's full dotted name, with a leading `hw.` dropped (see
   `xg_kern.c`). Example: `compat.linuxkpi.i915_enable_guc=3`. Numeric types are read with `getenv_long`, because
   `PE_parse_boot_argn` stores a numeric value in binary, and strings with `kern_getenv`.
+- `debug.xegfx_env` is read before the boot-args, as space separated `key=value` tokens, and a switch like
+  `xegfx.nvram_trace=1` only matches a whole token (`xegfx.nvram_trace=10` and `myxegfx.nvram_trace=1` do not).
+  `_start` fills it with `compat.linuxkpi.i915_disable_display=1 compat.linuxkpi.i915_enable_guc=3`, and writing the
+  sysctl replaces the whole string. A tester who writes only `xegfx.nvram_trace=1` loses those two, so include them.
 - XNU exports `sysctl__children`, `sysctl_handle_int`, `sysctl_handle_long`, `sysctl_handle_string` and
   `sysctl_handle_opaque`, but with XNU's own struct layouts. `tools/kpi_split.py` therefore counts them as already
   provided. The FreeBSD versions are defined here, so the kext's static link binds to these instead.

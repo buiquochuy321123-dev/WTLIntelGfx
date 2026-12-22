@@ -133,9 +133,15 @@ xg_env_has(const char *kv)
 {
 	size_t n = strlen(kv);
 
-	for (const char *p = xg_env; *p; p++)
-		if (strncmp(p, kv, n) == 0)
+	/* whole space separated tokens only, as xg_env_lookup reads them */
+	for (const char *p = xg_env; *p;) {
+		while (*p == ' ')
+			p++;
+		if (strncmp(p, kv, n) == 0 && (p[n] == ' ' || p[n] == 0))
 			return true;
+		while (*p && *p != ' ')
+			p++;
+	}
 	return false;
 }
 static IOLock *gStageLock;
