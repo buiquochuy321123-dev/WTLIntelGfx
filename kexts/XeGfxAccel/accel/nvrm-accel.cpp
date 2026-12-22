@@ -865,7 +865,9 @@ public:
                    "IOService::attach starts sleeping)", n, (unsigned)NV_CARRIERS); }
             enableFromHook("start");
             fPCI = OSDynamicCast(IOPCIDevice, provider);
+#ifndef NMX_XEGFX   // 0x20460 is an NVIDIA register: on the Intel GPU it would publish a made-up temperature
             startTemperature();
+#endif
             ALOG("display machine framebuffer count after the family sweep = %u", fDM ? fDM->getFramebufferCount() : 0xFFFFFFFFu);
             fRegLock = IOLockAlloc();
             ALOG("multi-head: up to %u heads, registration lock %p%s", kNvMaxFB, fRegLock,
