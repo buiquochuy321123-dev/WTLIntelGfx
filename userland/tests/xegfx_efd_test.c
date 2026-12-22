@@ -168,6 +168,51 @@ static void t_drm_fd_reused(void)
     close(drm);
 }
 
+static sigjmp_buf segv_jmp;
+
+static void on_segv(int sig)
+{
+    (void)sig;
+    siglongjmp(segv_jmp, 1);
+}
+
+/* ioctls on a dma-buf stand-in: unknown requests are ENOTTY whatever the argument holds */
+static void t_standin_ioctls(void)
+{
+    int drm = open("/dev/null", O_RDONLY), a, r;
+    uint64_t sync_flags = 7;                /* struct dma_buf_sync of DMA_BUF_IOCTL_SYNC, SYNC_END | SYNC_RW */
+    struct xg_dma_buf_sync_file sf = { .flags = XG_DMA_BUF_SYNC_RW, .fd = -1 };
+    struct sigaction sa = { .sa_handler = on_segv }, old;
+
+    reset();
+    a = prime_export(drm, 3);
+    CHECK(a >= 0, "export");
+    r = 0;
+    errno = 0;
+    CHECK(drmXeGfxIoctl(a, _IOW('b', 0, uint64_t), &sync_flags, &r) == 1 && r == -1 && errno == ENOTTY,
+        "DMA_BUF_IOCTL_SYNC: ret %d errno %d, want -1 ENOTTY", r, errno);
+
+    sigaction(SIGSEGV, &sa, &old);
+    if (sigsetjmp(segv_jmp, 1) == 0) {
+        r = 0;
+        errno = 0;
+        CHECK(drmXeGfxIoctl(a, _IO('z', 1), NULL, &r) == 1 && r == -1 && errno == ENOTTY,
+            "unknown request, NULL argument: ret %d errno %d, want -1 ENOTTY", r, errno);
+    } else
+        CHECK(0, "unknown request with a NULL argument crashed");
+    sigaction(SIGSEGV, &old, NULL);
+
+    /* the real requests still work, and still refuse bad flags */
+    r = 0;
+    CHECK(drmXeGfxIoctl(a, XG_DMA_BUF_IOCTL_EXPORT_SYNC_FILE, &sf, &r) == 1 && r == 0 && sf.fd >= 0,
+        "export_sync_file: ret %d", r);
+    sf.flags = 4;
+    errno = 0;
+    CHECK(drmXeGfxIoctl(a, XG_DMA_BUF_IOCTL_EXPORT_SYNC_FILE, &sf, &r) == 1 && r == -1 && errno == EINVAL,
+        "bad flags: ret %d errno %d, want -1 EINVAL", r, errno);
+    close(drm);
+}
+
 /* live stand-ins stay, a closed one with a number that is not reused is swept */
 static void t_good_cases(void)
 {
@@ -196,6 +241,7 @@ int main(void)
 {
     t_recycled_number();
     t_drm_fd_reused();
+    t_standin_ioctls();
     t_good_cases();
     reset();
     printf(fails ? "xegfx_efd_test: %d failures\n" : "xegfx_efd_test: ok\n", fails);

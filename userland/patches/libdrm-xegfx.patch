@@ -27,7 +27,7 @@
    kwargs : libdrm_kw,
 --- a/xf86drm_xegfx.c
 +++ b/xf86drm_xegfx.c
-@@ -0,0 +1,395 @@
+@@ -0,0 +1,398 @@
 +/*
 + * SPDX-License-Identifier: MIT
 + *
@@ -300,8 +300,11 @@
 +    uint32_t h;
 +    int fd;
 +
-+    if (e->kind != XG_DMABUF)
++    if (e->kind != XG_DMABUF || (request != XG_DMA_BUF_IOCTL_EXPORT_SYNC_FILE &&
++        request != XG_DMA_BUF_IOCTL_IMPORT_SYNC_FILE))
 +        return fail(ENOTTY);
++    if (a == NULL)
++        return fail(EFAULT);
 +    if ((a->flags & ~XG_DMA_BUF_SYNC_RW) != 0 || (a->flags & XG_DMA_BUF_SYNC_RW) == 0)
 +        return fail(EINVAL);
 +    f.flags = a->flags;
