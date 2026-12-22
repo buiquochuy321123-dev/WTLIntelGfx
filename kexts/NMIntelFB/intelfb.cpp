@@ -156,7 +156,7 @@ class NMIntelFB : public IOFramebuffer {
     void armVbl() {
         fVblTimer = thread_call_allocate(vblFire, this);
         if (fVblTimer) { uint64_t d; clock_interval_to_deadline((uint32_t)(fFrameNs / 1000), kMicrosecondScale, &d); fVblNext = d; thread_call_enter_delayed(fVblTimer, d); }
-        IFBLOG("vbl timer %s", fVblTimer ? "armed (60 Hz)" : "ALLOCATE FAILED");
+        IFBLOG("vbl timer %s (frame %llu ns)", fVblTimer ? "armed" : "ALLOCATE FAILED", (unsigned long long)fFrameNs);
     }
 #ifdef NMINTELFB_VIRTUAL
     IOBufferMemoryDescriptor *fVBuf = nullptr;

@@ -1,7 +1,8 @@
 #!/bin/bash
 # xeaccel package: installs XeGfxAccel.kext into /Library/Extensions and rebuilds the auxiliary kernel collection.
 # <wtl> project: xegfx | author: watchthelight </wtl>
-# Run as root from the package folder. uninstall.sh (same folder) takes it out again; both keep a backup of the KC.
+# Run as root from the package folder. XEACCEL_MODE=uninstall takes it out again; both keep a backup of the KC and put the old kext back if the build fails.
+# It stops while a XeGfx kext is loaded (XEGFX_FORCE=1 overrides).
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd); EXT=${XEGFX_EXT:-/Library/Extensions}; KC=${XEGFX_KC:-/Library/KernelCollections/AuxiliaryKernelExtensions.kc}; BKROOT=${XEGFX_BKROOT:-/Library/XeGfx}
 K=/System/Library/Kernels/kernel; KARG=(--allow-missing-kdk); [ -f "$K" ] && KARG+=(--kernel "$K")
