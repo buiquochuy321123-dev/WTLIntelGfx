@@ -3,13 +3,31 @@
 # keeping a backup and checking that every third-party kext of the old collection is still in the new one.
 # Run as root. XEGFX_MODE=uninstall removes it again. The kext loads idle; sysctl debug.xegfx_start=1 starts it.
 set -euo pipefail
-ROOT=$(cd "$(dirname "$0")/.." && pwd); EXT=/Library/Extensions; KC=/Library/KernelCollections/AuxiliaryKernelExtensions.kc
+ROOT=$(cd "$(dirname "$0")/.." && pwd); EXT=${XEGFX_EXT:-/Library/Extensions}; KC=${XEGFX_KC:-/Library/KernelCollections/AuxiliaryKernelExtensions.kc}; BKROOT=${XEGFX_BKROOT:-/Library/XeGfx}
 K=/System/Library/Kernels/kernel; KARG=(--allow-missing-kdk); [ -f "$K" ] && KARG+=(--kernel "$K")
 KB=/System/Library/KernelCollections/BootKernelExtensions.kc; KS=/System/Library/KernelCollections/SystemKernelExtensions.kc
+CHANGED=0; KEXTS=(XeGfx XeGfxAccel NMIntelFB XeGfxAGDC)
+# the kexts as they were, so that a failed build leaves the extensions folder the way it found it
+rollback() {
+  for k in "${KEXTS[@]}"; do
+    rm -rf "$EXT/$k.kext" "$EXT/$k.kext.new"
+    if [ -d "$BK/prev/$k.kext" ]; then ditto "$BK/prev/$k.kext" "$EXT/$k.kext" || echo "xegfx: could not put $k.kext back; the copy is in $BK/prev" >&2; fi
+  done
+  echo "xegfx: the kexts in $EXT are back as they were" >&2
+  CHANGED=0
+}
+# a plain command that fails under set -e (a copy, a chown) ends the script without die: put the kexts back then too
+trap 'rc=$?; if [ "$rc" != 0 ] && [ "$CHANGED" = 1 ]; then rollback; fi' EXIT
 die() { echo "xegfx: $*" >&2; exit 1; }
 [ "$(id -u)" = 0 ] || die "run as root"
 MODE=${XEGFX_MODE:-install}
-BK=/Library/XeGfx/backup-$(date +%Y%m%d-%H%M%S); mkdir -p "$BK"; [ -f "$KC" ] && cp -p "$KC" "$BK/"
+# replacing a kext that is loaded leaves the running copy and the files on disk apart; an uninstall is never refused
+if [ "$MODE" = install ] && [ "${XEGFX_FORCE:-0}" != 1 ] && kmutil showloaded --list-only 2>/dev/null | grep -q 'org\.watchthelight\.XeGfx\|com\.nullmoth\.NMIntelFB'; then
+  die "a XeGfx kext is loaded now, and it is loaded again at every boot, so a reboot does not change that. The running copy would stay the old one until the next boot. Set XEGFX_FORCE=1 to go on anyway"
+fi
+BK=$BKROOT/backup-$(date +%Y%m%d-%H%M%S); mkdir -p "$BK/prev"; [ -f "$KC" ] && cp -p "$KC" "$BK/"
+for k in "${KEXTS[@]}"; do if [ -d "$EXT/$k.kext" ]; then ditto "$EXT/$k.kext" "$BK/prev/$k.kext"; fi; done
+CHANGED=1
 OLD=$(kmutil inspect -a x86_64 -A "$KC" 2>/dev/null | awk -F'\t' '$1 ~ /^[a-z]+\.[A-Za-z0-9.-]+$/ && $1 !~ /^com\.apple\./ && $1 != "org.watchthelight.XeGfx" && $1 != "org.watchthelight.XeGfxAccel" && $1 != "com.nullmoth.NMIntelFB" && $1 != "org.watchthelight.XeGfxAGDC" {print $1}' || true)
 # the Metal accelerator over XeGfx (build/build_xegfxaccel.sh) and ANV for the Metal plugin; both optional
 ACC=${XEGFX_ACCEL:-$HOME/src/XeGfx-build/kexts/XeGfxAccel/26/XeGfxAccel.kext}
@@ -67,5 +85,5 @@ if [ "$MODE" = install ]; then printf '%s\n' "$INS" | grep -q '^org.watchtheligh
   [ -d "$EXT/XeGfxAGDC.kext" ] && { printf '%s\n' "$INS" | grep -q 'org.watchthelight.XeGfxAGDC' || die "XeGfxAGDC missing from the new collection"; }
 else printf '%s\n' "$INS" | grep -q '^org.watchthelight.XeGfx[[:space:]]' && die "XeGfx still in the new collection"; fi
 for b in $OLD; do printf '%s\n' "$INS" | grep -q "^$b[[:space:]]" || die "$b was in the old collection but is missing from the new one"; done
-mv -f "$NEW" "$KC"
+mv -f "$NEW" "$KC"; CHANGED=0
 echo "xegfx: $MODE done (backup $BK, kept: $(echo $OLD | wc -w | tr -d ' ') kexts); reboot to apply"
