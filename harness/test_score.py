@@ -41,5 +41,53 @@ class Fresh(unittest.TestCase):
         self.assertTrue(os.path.islink(os.path.join(self.root, "shim/fbsd/x86")))
 
 
+class Gate(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = self.tmp.name
+        os.makedirs(os.path.join(self.root, "out/obj/shim"))
+        self.saved = (score.ROOT, score.OBJ)
+        score.ROOT, score.OBJ = self.root, os.path.join(self.root, "out/obj")
+
+    def tearDown(self):
+        score.ROOT, score.OBJ = self.saved
+        self.tmp.cleanup()
+
+    def write(self, name, text):
+        path = os.path.join(self.root, name)
+        with open(path, "w") as f:
+            f.write(text)
+        return path
+
+    def dep(self, obj, *files):
+        self.write("out/obj/shim/%s.o.d" % obj, "%s.o: %s\n" % (obj, " ".join(files)))
+
+    def test_stale_dependency_files_are_ignored(self):
+        gpl = self.write("gpl.h", "/* SPDX-License-Identifier: GPL-2.0-only */\n")
+        mit = self.write("mit.h", "/* SPDX-License-Identifier: MIT */\n")
+        src = self.write("kept.c", "int x;\n")
+        self.dep("gone.c", gpl)        # a source that was excluded after an earlier --obj run
+        self.dep("kept.c", src, mit)
+        self.assertEqual(score.licence_gate([("shim", src)]), [])
+
+    def test_headers_of_this_run_still_count(self):
+        gpl = self.write("gpl.h", "/* SPDX-License-Identifier: GPL-2.0-only */\n")
+        src = self.write("kept.c", "int x;\n")
+        self.dep("kept.c", src, gpl)
+        self.assertEqual(score.licence_gate([("shim", src)]), [os.path.normpath(gpl)])
+
+    def test_failed_compile_leaves_no_old_dependency_file(self):
+        import types
+        self.dep("a.c", "/x/a.c")
+        saved = score.flags, score.subprocess.run
+        score.flags = lambda mod: []
+        score.subprocess.run = lambda *a, **k: types.SimpleNamespace(returncode=1, stderr="a.c:1: error: boom\n")
+        try:
+            self.assertFalse(score.compile_one(("shim", "/x/a.c"))[2])
+        finally:
+            score.flags, score.subprocess.run = saved
+        self.assertFalse(os.path.exists(os.path.join(self.root, "out/obj/shim/a.c.o.d")))
+
+
 if __name__ == "__main__":
     unittest.main()

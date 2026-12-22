@@ -220,7 +220,11 @@ def gpl_only(path):
 
 def licence_gate(jobs):
     files = {p for _, p in jobs}
-    for d in glob.glob(os.path.join(OBJ, "*", "*.o.d")):
+    # only the dependency files of the objects built in this run: an older one can name a source that is excluded now
+    for mod, path in jobs:
+        d = os.path.join(OBJ, mod, os.path.basename(path) + ".o.d")
+        if not os.path.exists(d):
+            continue
         for tok in open(d).read().replace("\\\n", " ").split()[1:]:
             if tok.endswith((".h", ".c")):
                 files.add(os.path.normpath(tok))
@@ -236,6 +240,8 @@ def compile_one(args):
     if OBJ:
         o = os.path.join(OBJ, mod, os.path.basename(path) + ".o")
         os.makedirs(os.path.dirname(o), exist_ok=True)
+        if os.path.exists(o + ".d"):  # a failed compile must not leave the last run's file for the licence gate
+            os.remove(o + ".d")
         out = ["-c", "-o", o, "-MD", "-MF", o + ".d"]
     fl = flags(mod)
     if mod == "shim":  # our own code: real warnings
