@@ -89,5 +89,24 @@ class Gate(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(self.root, "out/obj/shim/a.c.o.d")))
 
 
+class Spdx(unittest.TestCase):
+    def gpl(self, line):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "f.h")
+            with open(path, "w") as f:
+                f.write("/* SPDX-License-Identifier: %s */\n" % line)
+            return score.gpl_only(path)
+
+    def test_expressions(self):
+        for expr, want in (("GPL-2.0-only", True), ("GPL-2.0+", True), ("MIT", False), ("GPL-2.0 OR MIT", False),
+                           ("MIT OR GPL-2.0", False), ("GPL-2.0 WITH Linux-syscall-note", False),
+                           ("(GPL-2.0 WITH Linux-syscall-note) OR BSD-3-Clause", False),
+                           ("GPL-2.0 AND MIT", True), ("MIT AND GPL-2.0-only", True),
+                           ("(GPL-2.0 AND MIT) OR BSD-2-Clause", False), ("GPL-2.0 OR GPL-3.0", True),
+                           ("GPL-2.0 or MIT", False), ("gpl-2.0 and mit", True),
+                           ("GPL-2.0 OR", True), ("(GPL-2.0", True), ("MIT OR", False)):
+            self.assertEqual(self.gpl(expr), want, expr)
+
+
 if __name__ == "__main__":
     unittest.main()
