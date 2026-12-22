@@ -468,7 +468,9 @@ xg_vm_run_wire_user(vm_paddr_t pa, bool *dying)
 	r = XG_VM_RUN_PCTRIE_LOOKUP_LE(&xg_vm_runs, pa);
 	if (r != NULL && pa >= r->pa + ptoa(r->npages))
 		r = NULL;
-	if (r != NULL && r->kind == XG_RUN_USER) {
+	if (r != NULL && r->kind != XG_RUN_USER)
+		r = NULL;	/* a shim page is never wired here: the caller refuses it */
+	if (r != NULL) {
 		x = atomic_load_int(&r->pages[0].ref_count);
 		do {
 			if (VPRC_WIRE_COUNT(x) == 0) {
