@@ -122,7 +122,7 @@ xg_map_mmap(struct file *filp, void *key, struct xg_drm_mmap *a)
 	struct drm_file *priv = filp->private_data;
 	struct drm_device *dev = priv->minor->dev;
 	struct drm_vma_offset_node *node;
-	struct drm_i915_gem_object *obj = NULL;
+	struct drm_i915_gem_object *obj = NULL, *refused = NULL;
 	struct i915_mmap_offset *mmo = NULL;
 	struct xg_map *m;
 	unsigned int n;
@@ -139,12 +139,19 @@ xg_map_mmap(struct file *filp, void *key, struct xg_drm_mmap *a)
 	rcu_read_lock();
 	node = drm_vma_offset_lookup_locked(dev->vma_offset_manager, a->offset >> PAGE_SHIFT,
 	    a->size >> PAGE_SHIFT);
-	if (node && drm_vma_node_is_allowed(node, priv) && !node->driver_private) {
+	if (node && !node->driver_private) {
 		mmo = container_of(node, struct i915_mmap_offset, vma_node);
 		obj = i915_gem_object_get_rcu(mmo->obj);
 	}
 	rcu_read_unlock();
+	/* the permission check takes the node's rwlock, which can sleep: not under RCU. The lookup lock keeps node alive */
+	if (obj != NULL && !drm_vma_node_is_allowed(node, priv)) {
+		refused = obj;	/* dropped after the unlock: the last put may free inline and take the lookup lock */
+		obj = NULL;
+	}
 	drm_vma_offset_unlock_lookup(dev->vma_offset_manager);
+	if (refused != NULL)
+		i915_gem_object_put(refused);
 	if (obj == NULL)
 		return node ? -EACCES : -EINVAL;
 
