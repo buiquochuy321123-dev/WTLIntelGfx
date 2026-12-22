@@ -14,6 +14,11 @@ Versions are the kext's `CFBundleVersion`. "Booted" means the version ran on the
   guard switched the driver off with nothing left to clear it. A boot that hangs still counts. Not run on hardware,
   and a failing `IOFramebuffer::start` cannot be forced: after a normal boot `nvram nmintelfb-starts` has to read 0
   (WindowServer cleared it), and if a start ever fails the log shows "boot guard: start declined, count back to".
+- XeGfxIntelFB does the same: a start whose `IONDRVFramebuffer::start` returns false takes back its `xeintelfb-starts`
+  count. Before, two such starts left a count of 2, which `probe` reads as two failed boots: it declined at the next
+  probe, and for good if the Mac was reset before the 120 s clear ran. Not run on hardware: after a normal boot
+  `nvram xeintelfb-starts` reads 0 once the kext has been up for 120 s, and the log shows "boot guard: start declined,
+  count back to" if a start ever fails.
 
 ## Unreleased (plugin, booted: N-384, 2026-11-26)
 

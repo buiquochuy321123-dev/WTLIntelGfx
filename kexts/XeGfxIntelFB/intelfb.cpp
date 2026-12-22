@@ -42,11 +42,23 @@ static bool xifbGuardTripped()
     IORegistryEntry *o = IORegistryEntry::fromPath("/options", gIODTPlane); if (!o) return false;
     bool t = xifbGuardStarts(o) >= 2; o->release(); return t;
 }
-static void xifbGuardCount()
+static bool xifbGuardCount()
+{
+    IORegistryEntry *o = IORegistryEntry::fromPath("/options", gIODTPlane); if (!o) return false;
+    bool written = false;
+    unsigned char n = (unsigned char)(xifbGuardStarts(o) + 1);
+    if (OSData *d = OSData::withBytes(&n, 1)) { if ((written = o->setProperty(XIFB_GUARD_VAR, d))) XIFBLOG("boot guard: start %u without WindowServer so far (off after 2)", n); d->release(); }
+    o->release();
+    return written;
+}
+// A start that returned false has not hung: it takes back the count it wrote, so clean declines never add up to the two
+// starts that switch the driver off (nothing clears the count once the driver is off).
+static void xifbGuardUndo()
 {
     IORegistryEntry *o = IORegistryEntry::fromPath("/options", gIODTPlane); if (!o) return;
-    unsigned char n = (unsigned char)(xifbGuardStarts(o) + 1);
-    if (OSData *d = OSData::withBytes(&n, 1)) { if (o->setProperty(XIFB_GUARD_VAR, d)) XIFBLOG("boot guard: start %u without WindowServer so far (off after 2)", n); d->release(); }
+    unsigned n = xifbGuardStarts(o);
+    unsigned char m = (unsigned char)(n ? n - 1 : 0);
+    if (OSData *d = OSData::withBytes(&m, 1)) { if (o->setProperty(XIFB_GUARD_VAR, d)) XIFBLOG("boot guard: start declined, count back to %u", m); d->release(); }
     o->release();
 }
 static void xifbGuardClear()
@@ -306,7 +318,7 @@ public:
         return IONDRVFramebuffer::probe(provider, score);
     }
     bool start(IOService *provider) override {
-        xifbGuardCount();
+        bool counted = xifbGuardCount();
         // System Profiler names the GPU from the PCI device's "model"; without it About This Mac shows a bare "Display"
         if (!provider->getProperty("model")) {
             IOPCIDevice *pci = OSDynamicCast(IOPCIDevice, provider);
@@ -346,7 +358,9 @@ public:
                 }
         }
         if (!curSetup()) fCurReady = false;
-        return IONDRVFramebuffer::start(provider);
+        bool ok = IONDRVFramebuffer::start(provider);
+        if (!ok && counted) xifbGuardUndo();   // a decline is not a hang
+        return ok;
     }
     bool hasDDCConnect(IOIndex ci) override { return fEdidLen ? true : IONDRVFramebuffer::hasDDCConnect(ci); }
     IOReturn getDDCBlock(IOIndex ci, UInt32 block, IOSelect type, IOOptionBits opt, UInt8 *data, IOByteCount *len) override {
