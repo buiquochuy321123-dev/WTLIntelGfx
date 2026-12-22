@@ -5343,7 +5343,7 @@ static void nvmtl_xe_race_watch(NVMTLCommandBuffer *cb) {
 - (void)commit {
     BOOL surf = _surfDirty.count > 0;
     if (!surf) for (NVMTLSubmissionPart *p in _parts) if ([p isKindOfClass:[NVMTLSubmissionPart class]] && p->surfaces.count) { surf = YES; break; }
-    BOOL evwait = NO;   // <wtl> a wait for an event may need a signal from a later commit: no I-119 wait then
+    BOOL evwait = NO;   // <wtl> a wait for an event may need a signal from a later commit: no app wait then
     for (NVMTLSubmissionPart *p in _parts) if ([p isKindOfClass:[NVMTLSubmissionPart class]] && p->waitEvent) { evwait = YES; break; }
     nvmtl_xe_race_watch(self);
     [self nvmtlSubmitWithEvents];

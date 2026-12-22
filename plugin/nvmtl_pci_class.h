@@ -6,8 +6,8 @@
 #define NVMTL_PCI_CLASS_H
 #include <stdint.h>
 /*
- * The "class-code" property of an IOPCIDevice is four bytes, little endian: base class, sub class, interface, 0 (the
- * value read as a uint32_t has the base class in bits 16 to 23). Base class 3 is a display controller (VGA 0x0300,
+ * The "class-code" property of an IOPCIDevice is four bytes, little endian: interface, sub class, base class, 0. Read
+ * as a uint32_t, the base class is in bits 16 to 23. Base class 3 is a display controller (VGA 0x0300,
  * 3D 0x0302, other 0x0380). Wi-Fi, Ethernet and the PCH functions of the same vendor are not.
  */
 static inline int nvmtl_pci_class_is_display(uint32_t class_code)
