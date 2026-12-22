@@ -2,7 +2,7 @@
 # <wtl> project: xegfx | author: watchthelight </wtl>
 # Runs scripts/build_mesa.sh and scripts/build_libdrm.sh with meson and ninja replaced by recorders, in a fake HOME and
 # with no MACOSX_DEPLOYMENT_TARGET set, and checks the macOS version they build for: Mesa 14.4 (futex.c needs
-# os_sync_wait_on_address), libdrm 11.0 (BUILD.md).
+# os_sync_wait_on_address), libdrm 11.0 (BUILD.md). Also checks that the libdrm patches use no API newer than that.
 #   bash userland/tests/check_build_scripts.sh
 here=$(cd "$(dirname "$0")" && pwd)
 home=${OUT:-${TMPDIR:-/tmp}/xe-userland-test}/home
@@ -22,4 +22,10 @@ check() {   # script, wanted version, setup argument of meson to look at
 }
 check build_mesa.sh 14.4
 check build_libdrm.sh 11.0
+# macOS 12 added kIOMainPortDefault; on 11 it would be a NULL weak symbol. MACH_PORT_NULL means the same.
+if grep -q '^+.*kIOMainPortDefault' "$here/../patches/libdrm-xegfx.patch"; then
+    echo "FAIL libdrm-xegfx.patch: uses kIOMainPortDefault (macOS 12) in a libdrm built for 11.0"; bad=1
+else
+    echo "ok   libdrm-xegfx.patch: no macOS 12 API"
+fi
 exit $bad

@@ -102,7 +102,7 @@
 +
 +static void conn_open(void)
 +{
-+    io_service_t svc = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("NMXAccel"));
++    io_service_t svc = IOServiceGetMatchingService(MACH_PORT_NULL, IOServiceMatching("NMXAccel"));
 +
 +    if (svc) {
 +        if (IOServiceOpen(svc, mach_task_self(), 0x58474452u, &xg_conn) != KERN_SUCCESS)

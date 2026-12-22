@@ -6,7 +6,8 @@
 typedef int kern_return_t;
 typedef unsigned io_service_t, io_connect_t, mach_port_t;
 #define KERN_SUCCESS 0
-#define kIOMainPortDefault 0
+#define MACH_PORT_NULL 0
+#define kIOMainPortDefault 0 /* macOS 12 constant: lets the test build on code from before it was replaced by MACH_PORT_NULL */
 #define mach_task_self() 0
 static inline io_service_t IOServiceGetMatchingService(unsigned p, void *m) { (void)p; (void)m; return 0; }
 static inline void *IOServiceMatching(const char *n) { (void)n; return 0; }
