@@ -32,4 +32,18 @@ fi
 body=$(sed -n '/^- (void)commit {$/,/NVMTL_DEBUG_WAIT_EACH/p' "$root/plugin/NVMTLObjects.m" | grep -v '^ *//')
 case "$body" in *nvmtl_commit_waits*) echo "ok   commit() asks nvmtl_commit_waits" ;; *) echo "FAIL commit() does not use nvmtl_commit_waits"; rc=1 ;; esac
 case "$body" in *waitUntilCompleted*) echo "FAIL commit() waits with waitUntilCompleted before the debug path"; rc=1 ;; *) echo "ok   commit() does not wait for handlers" ;; esac
+# the trace ID of an object the app owns must not be taken with @synchronized on that object: an app that holds the lock
+# while it waits for the scheduled handler deadlocks against the Metal HUD, which asks for the ID from that handler.
+# The check is tried on two small fixtures first, so that it is known to flag the old shape and to pass the new one.
+trace_id_lock_ok() {
+    b=$(sed -n '/^static unsigned long long nvmtl_global_trace_id/,/^}/p' "$1" | grep -v '^ *//')
+    case "$b" in *nvmtl_global_trace_id*) ;; *) return 2 ;; esac
+    case "$b" in *@synchronized*) return 1 ;; *os_unfair_lock_lock*) return 0 ;; *) return 1 ;; esac
+}
+printf '%s\n' 'static unsigned long long nvmtl_global_trace_id(id o) {' '    @synchronized (o) { return 1; }' '}' > "$out/trace_old.m"
+printf '%s\n' '// @synchronized in a comment' 'static unsigned long long nvmtl_global_trace_id(id o) {' '    os_unfair_lock_lock(&lock); return 1;' '}' \
+    'void f(void) { @synchronized ([NVMTLCommandBuffer class]) { } }' > "$out/trace_new.m"
+trace_id_lock_ok "$out/trace_old.m"; [ $? = 1 ] && echo "ok   the check flags @synchronized on the object" || { echo "FAIL the check does not flag the old shape"; rc=1; }
+trace_id_lock_ok "$out/trace_new.m"; [ $? = 0 ] && echo "ok   the check passes a private lock (and a class lock elsewhere)" || { echo "FAIL the check flags a private lock"; rc=1; }
+trace_id_lock_ok "$root/plugin/NVMTLObjects.m"; [ $? = 0 ] && echo "ok   nvmtl_global_trace_id takes a private lock" || { echo "FAIL nvmtl_global_trace_id locks the app's object or takes no lock"; rc=1; }
 exit $rc
