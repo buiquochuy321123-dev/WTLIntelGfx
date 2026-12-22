@@ -257,13 +257,13 @@ def ensure_links():
 
 
 def main():
-    ensure_links()
     ap = argparse.ArgumentParser()
     ap.add_argument("--mods", default="shim,kern,lkpi,drm,dmabuf,ttm,i915")
     ap.add_argument("--obj", action="store_true", help="build objects in out/obj and list undefined symbols")
     ap.add_argument("--one", help="compile one shim source (shim flags, all errors shown) into out/one/; for parallel work")
     ap.add_argument("--json", default=os.path.join(ROOT, "out/score.json"))
     a = ap.parse_args()
+    ensure_links()
     os.makedirs(os.path.join(ROOT, "out"), exist_ok=True)  # absent in a fresh checkout (gitignored)
     os.makedirs(os.path.dirname(os.path.abspath(a.json)), exist_ok=True)
     if a.one:

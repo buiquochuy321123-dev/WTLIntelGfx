@@ -29,6 +29,17 @@ class Fresh(unittest.TestCase):
         self.run_main("--mods", "shim")
         self.assertTrue(os.path.exists(os.path.join(self.root, "out/score.json")))
 
+    def test_help_and_bad_arguments_leave_no_links(self):
+        for args in (["--help"], ["--nonsense"]):
+            with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+                self.run_main(*args)
+            self.assertFalse(os.path.lexists(os.path.join(self.root, "shim/fbsd")), args)
+
+    def test_normal_run_makes_the_links(self):
+        self.run_main("--mods", "shim")
+        self.assertTrue(os.path.islink(os.path.join(self.root, "shim/fbsd/machine")))
+        self.assertTrue(os.path.islink(os.path.join(self.root, "shim/fbsd/x86")))
+
 
 if __name__ == "__main__":
     unittest.main()
