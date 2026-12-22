@@ -20,9 +20,9 @@ Versions are the kext's `CFBundleVersion`. "Booted" means the version ran on the
 - `bus_dma_tag_create` returns ENXIO for a device tag while VT-d is active; `xegfx.allow_iommu=1` overrides. Not run
   on hardware.
 - `XG_THREAD_ABORTSAFE` is 2 as in XNU, checked at compile time. Not run on hardware.
-- Kernel vmap enters every page of a mapping up to the point it is used (PR 46, thanks guish207423-ux), a failed wire
-  now fails the mapping, and the stage 1 self test maps 3 + 1 + 5 pages and checks each is entered. Not run on
-  hardware.
+- Kernel vmap enters every page of a mapping built from several physical ranges before it is used (PR 46, thanks
+  guish207423-ux), a failed wire now fails the mapping, and the stage 1 self test maps 3 + 1 + 5 pages and checks each
+  is entered. A mapping of one range is not touched: xnu wires it as a whole. Not run on hardware.
 - `idr_preload` no longer allocates while pinned (new overlay `xkpi/src/lkpi/linux_idr.c`; the idea was reported by
   rodgod-rr/XeGfx-intel-drivers). Not run on hardware.
 - `critical_exit_KBI` drops the count after the unlock, which stops a self-deadlock when an interrupt arrives between
@@ -94,8 +94,9 @@ Versions are the kext's `CFBundleVersion`. "Booted" means the version ran on the
   `build_xegfx.sh` creates `out/` first, and `link.sh` stops when the GuC firmware is missing unless `XEGFX_NO_FW=1`.
   The package installers name the right uninstall switch (`XEINTELFB_MODE`, `XEACCEL_MODE`). Host tests only, not run
   on a Mac.
-- `xgprobe` stops retrying EAGAIN after 100 tries and checks the engine count against the length of the reply. Host
-  tests do not cover it, because it needs libdrm headers.
+- `xgprobe` stops retrying EAGAIN after 100 tries and checks the engine count against the length of the reply. A host
+  test (`tools/tests/test_xgprobe.sh`) covers the two functions `io()` and `engines_fit()`. The tool itself was not
+  built or run on a Mac, because it needs libdrm headers.
 - README says which folders were written for XeGfx, which are NullMoth's driver changed for Intel, and which come from
   other projects.
 - Metal plugin: presents run on a serial queue named `nvmtl.present`, not inline when a command buffer retires.
