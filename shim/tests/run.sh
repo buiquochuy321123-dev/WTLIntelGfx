@@ -2,7 +2,8 @@
 # <wtl> project: xegfx | author: watchthelight </wtl>
 # Host tests for the shim. The shim needs the FreeBSD and Linux trees to build, so each test takes the real function
 # out of the shim source (a line "// extract: FILE NAME..." in the test), compiles it against small stubs, and runs it.
-# Usage: bash shim/tests/run.sh [test name...]    XG_TEST_CC, XG_TEST_CXX, PYTHON and XG_XNU_REF (an XNU source tree) can be set.
+# Usage: bash shim/tests/run.sh [test name...]    XG_TEST_CC, XG_TEST_CXX, PYTHON and XG_XNU_REF (an XNU source tree) and
+# XG_PCIIDS (the folder with i915's pciids.h) can be set; tests that need one skip without it.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
@@ -17,6 +18,9 @@ tests=("$@")
 for t in "${tests[@]}"; do
 	src="$here/$t.c"; cc="$CC -std=gnu11"
 	[ -f "$here/$t.cpp" ] && { src="$here/$t.cpp"; cc="$CXX -std=gnu++17"; }
+	while read -r _ _ var; do
+		[ -n "${!var:-}" ] || { echo "skip $t ($var is not set)"; continue 2; }
+	done < <(grep '^// needs: ' "$src")
 	: > "$out/$t.inc"
 	while read -r _ _ file names; do
 		(cd "$root" && $PYTHON shim/tests/extract.py "$file" $names) >> "$out/$t.inc" || { echo "FAIL $t (extract)"; fail=1; continue 2; }
@@ -29,7 +33,7 @@ for t in "${tests[@]}"; do
 		for n in $names; do grep -E "^#define[[:space:]]+$n[[:space:]]" "$f" >> "$out/$t.consts.inc"; done
 	done < <(grep '^// consts: ' "$src")
 	if ! $cc -Wall -Wno-unused-function -fsanitize=undefined -fno-sanitize-recover=undefined \
-	    -I"$out" -I"$here" -I"$root/shim/include" -o "$out/$t${EXE:-}" "$src"; then
+	    -I"$out" -I"$here" -I"$root/shim/include" ${XG_PCIIDS:+-I"$XG_PCIIDS"} -o "$out/$t${EXE:-}" "$src"; then
 		echo "FAIL $t (compile)"; fail=1; continue
 	fi
 	if "$out/$t${EXE:-}"; then echo "ok   $t"; else echo "FAIL $t"; fail=1; fi

@@ -76,6 +76,12 @@ two-reference handoff, so a late callback after a timeout is safe. Images are ca
 - kernelmanagerd answers only after the kext's start routine has returned. A firmware request made from `_start`
   waits out the full 30 s timeout. The i915 probe has to run from an IOService start or a thread.
 - Untested so far: whether kernelmanagerd serves resources for a kext loaded from the auxiliary KC.
+- Images linked into the binary (`xg_fw_embedded`, built by `tools/link.sh`) are served first, without a round trip.
+  Only `mtl_guc_70.bin` is linked, which covers the Meteor Lake and Arrow Lake IDs. `xg_dma_igpu_guc_fw()` in `xg_dma.c`
+  maps an iGPU device ID to the image its family needs. Stages 3 and up check that the image for the iGPU is linked and
+  refuse (result -45, property `xegfx-refused` on the device) when it is not, because i915 binds every ID in its table.
+  `xegfx.allow_unlisted=1` in `debug.xegfx_env` goes on anyway. To open another family, link its blob in `link.sh` and
+  add its ID list and file name to `xg_dma_igpu_guc_fw()`.
 
 ## select and knlist
 

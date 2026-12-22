@@ -1,10 +1,23 @@
 #!/usr/bin/env python3
 # <wtl> XeGfx host tests: print one top-level function of a C source file so that a test can compile the real code
-# against small stubs (the full shim needs the FreeBSD and Linux trees). Usage: extract.py FILE NAME [NAME...]
+# against small stubs (the full shim needs the FreeBSD and Linux trees). Usage: extract.py FILE NAME [NAME...]  (NAME[] takes an initialised array)
 import re, sys
 
 
+def grab_table(lines, name):
+    pat = re.compile(r"^[A-Za-z_][^;(]*\b" + re.escape(name[:-2]) + r"\[\] = \{")
+    for i, l in enumerate(lines):
+        if pat.match(l):
+            k = i
+            while k < len(lines) and lines[k].rstrip() != "};":
+                k += 1
+            return "".join(lines[i:k + 1])
+    sys.exit("extract.py: table %s not found" % name)
+
+
 def grab(lines, name):
+    if name.endswith("[]"):
+        return grab_table(lines, name)
     pat = re.compile(r"^(?:[A-Za-z_][^;(]*[\s*])?" + re.escape(name) + r"\(")
     for i, l in enumerate(lines):
         if not pat.match(l) or l.startswith(("\t", " ", "#")):

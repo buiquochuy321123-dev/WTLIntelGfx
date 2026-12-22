@@ -26,6 +26,8 @@
 #include "xg_vmap.h"
 #include "xg_fbreloc.h"
 #include "xg_wait.h"
+#include "xg_dma.h"
+#include "xg_misc.h"
 
 /* the FreeBSD side cannot see XNU's headers, so the wait flags it uses are checked here */
 static_assert(XG_THREAD_UNINT == THREAD_UNINT && XG_THREAD_ABORTSAFE == THREAD_ABORTSAFE, "XG_THREAD_* flags");
@@ -232,6 +234,39 @@ xg_find_igpu(void)
 	IOPCIDevice *gpu = xg_find_pci(0x8086, 0x03, 0x00);
 
 	return gpu ? gpu : xg_find_pci(0x8086, 0x03, 0x80);
+}
+
+/*
+ * Stage 3 and up start i915 on the iGPU, which needs the GuC image of its family. This build links only some blobs
+ * (xg_dma_igpu_guc_fw and tools/link.sh), so a chip of another family is refused with a result and a property instead
+ * of a hung GPU (issue 33). Stages 1 and 2 only read, and stay open. xegfx.allow_unlisted=1 goes on anyway.
+ */
+static int
+xg_fw_gate(int s)
+{
+	IOPCIDevice *gpu;
+	unsigned int dev;
+	const char *fw;
+	char buf[128];
+	bool ok;
+
+	if (s < 3 || xg_env_has("xegfx.allow_unlisted=1"))
+		return 1;
+	if ((gpu = xg_find_igpu()) == nullptr)
+		return 1;	/* stage 3 reports the missing iGPU itself */
+	dev = gpu->configRead16(kIOPCIConfigDeviceID);
+	fw = xg_dma_igpu_guc_fw(dev);
+	ok = fw != nullptr && xg_misc_fw_embedded(fw);
+	if (!ok) {
+		if (fw == nullptr)
+			snprintf(buf, sizeof(buf), "stage %d refused: no GuC firmware for iGPU 8086:%04x in this build", s, dev);
+		else
+			snprintf(buf, sizeof(buf), "stage %d refused: %s is not linked into this build (iGPU 8086:%04x)", s, fw, dev);
+		IOLog("XeGfx: %s\n", buf);
+		gpu->setProperty("xegfx-refused", buf);
+	}
+	gpu->release();
+	return ok ? 1 : -ENOTSUP;
 }
 
 static int
@@ -533,6 +568,8 @@ xg_run_stage(int s)
 {
 	int rc = 1;
 
+	if ((rc = xg_fw_gate(s)) < 0)
+		return rc;
 	gRunning = s;
 	xg_progress = s * 10;
 	gTraceOn = xg_env_has("xegfx.nvram_trace=1");
