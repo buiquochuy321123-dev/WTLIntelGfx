@@ -134,6 +134,7 @@ class NMIntelFB : public IOFramebuffer {
     OSDeclareDefaultStructors(NMIntelFB)
     IOPCIDevice *fPCI = nullptr;
     IOMemoryMap *fMMIO = nullptr;
+    IOLock *fSurfLock = nullptr;       // one thread maps the surface; callPlatformFunction can come from two
     IOMemoryMap *fSurfMap = nullptr;   // write-combined CPU view of the scan-out surface (NVIDIA frames land here)
     // WindowServer paces an accelerated display on its VBL interrupt: the NVIDIA display pipe completes each frame on it.
     // Without one the first frame never completed and WindowServer stalled every display (in testing, the
@@ -380,6 +381,7 @@ bool NMIntelFB::start(IOService *provider)
     bzero(fVBuf->getBytesNoCopy(), fVBuf->getLength());
     fApertureBase = fVBuf->getPhysicalSegment(0, nullptr, kIOMemoryMapperNone); fApertureLen = fVBuf->getLength();
     if (!IOFramebuffer::start(provider)) { fVBuf->complete(); OSSafeReleaseNULL(fVBuf); return false; }
+    fSurfLock = IOLockAlloc();
     fSurfMap = fVBuf->map();
     setProperty("IOFBDependentID", 0x4E56524D00000001ull, 64);
     setProperty("IOFBDependentIndex", 4ull, 32);
@@ -448,6 +450,7 @@ void NMIntelFB::stop(IOService *provider)
     // thread_call_cancel_wait is not exported to kexts: cancel and retry the free until the callback is out (as NVRMFB)
     if (fVblTimer) { thread_call_cancel(fVblTimer); while (!thread_call_free(fVblTimer)) { thread_call_cancel(fVblTimer); IOSleep(5); } fVblTimer = nullptr; }
     OSSafeReleaseNULL(fSurfMap); OSSafeReleaseNULL(fMMIO); fRegs = nullptr;
+    if (fSurfLock) { IOLockFree(fSurfLock); fSurfLock = nullptr; }
     IOFramebuffer::stop(provider);
 }
 
@@ -501,9 +504,12 @@ IOReturn NMIntelFB::callPlatformFunction(const OSSymbol *fn, bool wait, void *p1
     if (fn && fn->isEqualTo(NVRM_VRAM_FN_SCANOUT)) {
         NVRMVramRequest *r = (NVRMVramRequest *)p1;
         if (!r || r->version != NVRM_VRAM_ABI_VERSION) return kIOReturnBadArgument;
+        if (fSurfLock) IOLockLock(fSurfLock);
         if (!fSurfMap) mapSurface();
-        if (!fSurfMap) return kIOReturnNotReady;
-        r->kva = (void *)fSurfMap->getVirtualAddress();
+        IOMemoryMap *sm = fSurfMap;
+        if (fSurfLock) IOLockUnlock(fSurfLock);
+        if (!sm) return kIOReturnNotReady;
+        r->kva = (void *)sm->getVirtualAddress();
         r->phys = 0; r->actualSize = 0;
         r->width = fWidth; r->height = fHeight; r->pitch = fRowBytes;
         return kIOReturnSuccess;
