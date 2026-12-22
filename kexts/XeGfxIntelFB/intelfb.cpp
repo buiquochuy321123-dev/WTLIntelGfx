@@ -141,18 +141,20 @@ static uint32_t xifbMeasureHz()
 // the EDID detailed timing nearest the measured rate, so the reported refresh is the panel's exact one
 static uint32_t xifbSnapHz(const uint8_t *e, int len, uint32_t meas)
 {
-    uint32_t best = meas, bd = ~0u;
+    uint32_t best = meas, bd = ~0u, first = 0;
     auto dtd = [&](const uint8_t *d) {
         uint32_t clk = (d[0] | d[1] << 8) * 10000u; if (!clk) return;
         uint32_t ht = d[2] | (d[4] & 0xf0) << 4, hb = d[3] | (d[4] & 0x0f) << 8;
         uint32_t vt = d[5] | (d[7] & 0xf0) << 4, vb = d[6] | (d[7] & 0x0f) << 8;
         uint64_t tot = (uint64_t)(ht + hb) * (vt + vb); if (!tot) return;
         uint32_t hz = (uint32_t)(((uint64_t)clk << 16) / tot), d0 = hz > meas ? hz - meas : meas - hz;
+        if (!first) first = hz;
         if (d0 < bd) { bd = d0; best = hz; }
     };
     for (int i = 0; i < 4; i++) dtd(e + 54 + 18 * i);
     if (len >= 256 && e[128] == 0x02) for (int o = e[130]; o >= 4 && o + 18 <= 127; o += 18) dtd(e + 128 + o);
-    return (meas && bd > meas / 50) ? meas : best;    // more than 2 % off: keep the measurement
+    if (!meas) return first;                           // nothing measured: the preferred (first) timing, not the slowest
+    return bd > meas / 50 ? meas : best;              // more than 2 % off: keep the measurement
 }
 
 
