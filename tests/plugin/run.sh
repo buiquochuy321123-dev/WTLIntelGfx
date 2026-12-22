@@ -14,6 +14,8 @@ ${CC:-cc} -Wall -I"$root/plugin" -o "$out/dump_open_test" "$here/dump_open_test.
 "$out/dump_open_test" "$out" || rc=1
 ${CC:-cc} -Wall -I"$root/plugin" -o "$out/pci_class_test" "$here/pci_class_test.c" || exit 2
 "$out/pci_class_test" || rc=1
+${CC:-cc} -Wall -pthread -I"$root/plugin" -o "$out/cache_file_test" "$here/cache_file_test.c" || exit 2
+"$out/cache_file_test" "$out" || rc=1
 # the Intel model name must come from a display controller
 if sed -n '/^static NSString \*nvmtl_intel_model/,/^}/p' "$root/plugin/NVMTLDevice.m" | grep -q 'nvmtl_pci_class_is_display'; then
     echo "ok   nvmtl_intel_model checks the PCI class"
@@ -80,4 +82,22 @@ inline_kept_ok "$out/knobs_comment.m" && { echo "FAIL the check passes an exempt
 inline_kept_ok "$out/knobs_elsewhere.m" && { echo "FAIL the check passes an exemption outside the wipe"; rc=1; } || echo "ok   the check flags an exemption outside the wipe"
 inline_kept_ok "$out/knobs_new.m" && echo "ok   the check passes an exemption inside the wipe" || { echo "FAIL the check flags an exemption inside the wipe"; rc=1; }
 inline_kept_ok "$root/plugin/NVMTLObjects.m" && echo "ok   release builds keep NVMTL_PRESENT_INLINE" || { echo "FAIL release builds drop NVMTL_PRESENT_INLINE"; rc=1; }
+# shader cache entries (translated SPIR-V, reflection, link, variant and sampler entries) are read and written through
+# nvmtl_cache_read and nvmtl_cache_write, which keep the length and hash footer. A plain read or write of one of them
+# would accept a cut file or leave an unframed one that the reader then removes. Other files (the AIR text, the library
+# index and key records, dumps) are not entries of that cache and keep their own writes.
+cache_sites_framed() {
+    grep -Eq 'dataWithContentsOfFile:(spvp|path)\]|\[(stored|keep) writeToFile:|nvmtl_cache_io\(\^\{ *\[(stored|keep) writeToFile:' "$1" && return 1
+    grep -q 'nvmtl_cache_read(' "$1" && grep -q 'nvmtl_cache_write(' "$1" && grep -q '#include "nvmtl_cache_file.h"' "$1"
+}
+printf '%s\n' '#include "nvmtl_cache_file.h"' 'NSData *spvData = nvmtl_cache_read(spvp);' 'int e = nvmtl_cache_write(file, stored);' \
+    'NSData *d = [NSData dataWithContentsOfFile:p];' 'NSData *rd = [NSData dataWithContentsOfFile:rp];' \
+    '[text writeToFile:file atomically:YES encoding:NSUTF8StringEncoding error:nil];' '[record writeToFile:tmp atomically:NO];' > "$out/cache_new.m"
+printf '%s\n' '#include "nvmtl_cache_file.h"' 'NSData *a = nvmtl_cache_read(x); int e = nvmtl_cache_write(y, z);' 'NSData *hit = path?[NSData dataWithContentsOfFile:path]:nil;' > "$out/cache_old_read.m"
+printf '%s\n' '#include "nvmtl_cache_file.h"' 'NSData *a = nvmtl_cache_read(x); int e = nvmtl_cache_write(y, z);' 'nvmtl_cache_io(^{ if ([stored writeToFile:file atomically:YES]) n++; });' > "$out/cache_old_write.m"
+cache_sites_framed "$out/cache_old_read.m" && { echo "FAIL the check passes a plain cache read"; rc=1; } || echo "ok   the check flags a plain cache read"
+cache_sites_framed "$out/cache_old_write.m" && { echo "FAIL the check passes a plain cache write"; rc=1; } || echo "ok   the check flags a plain cache write"
+cache_sites_framed "$out/cache_new.m" && echo "ok   the check passes framed entries and unrelated files" || { echo "FAIL the check flags framed entries or unrelated files"; rc=1; }
+grep -q '^int nvmtl_vk_lost(void) {' "$root/plugin/nvmtl_vk.c" && echo "ok   nvmtl_vk_lost is defined for the cache writer" || { echo "FAIL nvmtl_vk_lost is not defined in nvmtl_vk.c"; rc=1; }
+cache_sites_framed "$root/plugin/NVMTLLibraryLoad.m" && echo "ok   the shader cache goes through nvmtl_cache_read and nvmtl_cache_write" || { echo "FAIL a shader cache entry is read or written without the footer"; rc=1; }
 exit $rc
