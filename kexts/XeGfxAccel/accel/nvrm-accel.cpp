@@ -2811,6 +2811,15 @@ static void nvAccelResStats(IOAccelResource2 *res, const char *tag)
          tag, w, h, pitch, (int)vm->fScanout, sum, nonzero, n,
          nonzero ? "*** HAS CONTENT -- THIS IS THE SOURCE ***" : "(empty)");
 }
+// How many rows of a source buffer really lie inside its allocation. Width, height and pitch are fields of the
+// resource; the allocation size is not, so a resource that was reshaped (or lies) can name more rows than its buffer
+// holds. 0 when the pitch cannot hold a row of w 32-bit pixels. 64-bit arithmetic: h * pitch can pass 2^32.
+static inline unsigned nvSrcRows(unsigned w, unsigned h, unsigned pitch, unsigned long long bytes)
+{
+    if (!w || !h || !pitch || (unsigned long long)pitch < 4ull * w) return 0;
+    const unsigned long long fit = bytes / pitch;
+    return fit < h ? (unsigned)fit : h;
+}
 bool nvAccelResHasContent(IOAccelResource2 *res)
 {
     if (!res) return false;
@@ -2818,15 +2827,16 @@ bool nvAccelResHasContent(IOAccelResource2 *res)
     if (!vm || !vm->fKva) return false;
     const unsigned char *r = (const unsigned char *)res;
     const unsigned w     = *(const volatile unsigned short *)(r + 0xb0);
-    const unsigned h     = *(const volatile unsigned short *)(r + 0xb2);
+    unsigned h           = *(const volatile unsigned short *)(r + 0xb2);
     const unsigned pitch = *(const volatile unsigned int   *)(r + 0xb8);
-    if (!w || !h || pitch < 4) return false;
+    h = nvSrcRows(w, h, pitch, vm->fBytes);       // never read past the buffer the resource really has
+    if (!h) return false;
     const volatile unsigned int *px = (const volatile unsigned int *)vm->fKva;
     const unsigned ppr = pitch / 4;
     for (unsigned iy = 1; iy <= 4; iy++)
         for (unsigned ix = 1; ix <= 4; ix++) {
             const unsigned x = (w * ix) / 5, y = (h * iy) / 5;
-            if (x < w && y < h && px[y * ppr + x]) return true;
+            if (x < w && y < h && px[(unsigned long)y * ppr + x]) return true;
         }
     return false;
 }
@@ -2917,7 +2927,8 @@ static bool nvAccelCopyToScanout(IOAccelResource2 *res)
     const unsigned w     = *(const volatile unsigned short *)(rr + 0xb0);
     const unsigned h     = *(const volatile unsigned short *)(rr + 0xb2);
     const unsigned pitch = *(const volatile unsigned int   *)(rr + 0xb8);
-    if (!w || !h || pitch < 4) { NVFLIPWHY("copyToScanout: source geometry %ux%u pitch %u", w, h, pitch); return false; }
+    const unsigned srows = nvSrcRows(w, h, pitch, vm->fBytes);   // rows that lie inside the source buffer
+    if (!srows) { NVFLIPWHY("copyToScanout: source geometry %ux%u pitch %u in %llu bytes", w, h, pitch, (unsigned long long)vm->fBytes); return false; }
 
     struct NVRMVramRequest q;
     for (unsigned i = 0; i < sizeof q; i++) ((volatile unsigned char *)&q)[i] = 0;
@@ -2938,7 +2949,12 @@ static bool nvAccelCopyToScanout(IOAccelResource2 *res)
     }
     const uint64_t t0 = mach_absolute_time();
 #endif
-    const unsigned rows = (h < q.height) ? h : q.height;
+    unsigned rows = (srows < q.height) ? srows : q.height;
+#ifdef NMX_XEGFX
+    // the destination is the boot framebuffer's aperture: stay inside it as well
+    if (q.actualSize) { const unsigned fit = nvSrcRows(1, rows, q.pitch, q.actualSize); if (fit < rows) rows = fit; }
+    if (!rows) { NVFLIPWHY("copyToScanout: scanout pitch %u does not fit its %llu bytes", q.pitch, (unsigned long long)q.actualSize); return false; }
+#endif
     const unsigned rowb = ((pitch < q.pitch) ? pitch : q.pitch) & ~3u;
     const unsigned words = rowb / 4;
     const unsigned spr = pitch / 4, dpr = q.pitch / 4;
