@@ -15,6 +15,7 @@ void nvlog_raw(const char *fmt, ...);
 
 #import "NVMTLObjects.h"
 #import "nvmtl_commit_wait.h"   // <wtl>
+#import "nvmtl_dump_open.h"   // <wtl>
 #import <objc/runtime.h>
 #import <objc/message.h>
 static int nvmtl_trace_on(void);
@@ -5138,7 +5139,7 @@ destinationBytesPerImage:(NSUInteger)img options:(MTLBlitOption)opt {
                 && !nvmtl_vk_cmd_copy_image_to_buffer_layer(&_c, pi, 0, 0, w, h, &hb, 0, w * 4, 0)) {
                 [self addCompletedHandler:^(id<MTLCommandBuffer> b) {
                     char f[96]; snprintf(f, sizeof f, "/tmp/nvmtl-blur-%d-%03u-s%u-%ux%u.bgra", (int)getpid(), n, sid, w, h);
-                    int fd = open(f, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+                    int fd = nvmtl_dump_open(f);   // <wtl> a link at this predictable name is not followed
                     if (fd >= 0) { (void)!write(fd, hb.map, (size_t)w * h * 4); close(fd); }
                     nvmtl_vk_buffer_destroy(&hb); }];
             } else if (hb.buf) nvmtl_vk_buffer_destroy(&hb);

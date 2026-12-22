@@ -10,6 +10,15 @@ mkdir -p "$out" || exit 2
 rc=0
 ${CC:-cc} -Wall -I"$root/plugin" -o "$out/commit_wait_test" "$here/commit_wait_test.c" || exit 2
 "$out/commit_wait_test" || rc=1
+${CC:-cc} -Wall -I"$root/plugin" -o "$out/dump_open_test" "$here/dump_open_test.c" || exit 2
+"$out/dump_open_test" "$out" || rc=1
+# the xe-live blur dump must open its file through nvmtl_dump_open, not with a plain O_CREAT|O_TRUNC open
+if grep -q 'nvmtl-blur' "$root/plugin/NVMTLObjects.m" &&
+   grep -A2 'nvmtl-blur' "$root/plugin/NVMTLObjects.m" | grep -q 'nvmtl_dump_open'; then
+    echo "ok   the blur dump uses nvmtl_dump_open"
+else
+    echo "FAIL the blur dump does not use nvmtl_dump_open"; rc=1
+fi
 # -[NVMTLCommandBuffer commit]: its wait must not be waitUntilCompleted (that also waits for the completed handlers,
 # which may commit again or sync to the committing thread), and must go through nvmtl_commit_waits
 body=$(sed -n '/^- (void)commit {$/,/NVMTL_DEBUG_WAIT_EACH/p' "$root/plugin/NVMTLObjects.m" | grep -v '^ *//')
