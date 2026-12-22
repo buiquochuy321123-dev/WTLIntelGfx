@@ -27,7 +27,7 @@
    kwargs : libdrm_kw,
 --- a/xf86drm_xegfx.c
 +++ b/xf86drm_xegfx.c
-@@ -0,0 +1,388 @@
+@@ -0,0 +1,391 @@
 +/*
 + * SPDX-License-Identifier: MIT
 + *
@@ -209,9 +209,12 @@
 +    e.dev = st.st_dev;
 +    e.ino = st.st_ino;
 +    pthread_mutex_lock(&xg_lock);
-+    /* stand-ins the caller has closed since: their numbers now name something else, or nothing */
++    /*
++     * stand-ins the caller has closed since: their numbers now name something else, or nothing. The kernel has just
++     * handed out e.fd, so an entry for that number is closed too, whatever its inode says (XNU recycles those).
++     */
 +    for (i = xg_n - 1; i >= 0; i--)
-+        if (!still_ours(&xg_tab[i]))
++        if (xg_tab[i].fd == e.fd || !still_ours(&xg_tab[i]))
 +            drop(i);
 +    if (xg_n == xg_cap) {
 +        int cap = xg_cap ? 2 * xg_cap : 64;
