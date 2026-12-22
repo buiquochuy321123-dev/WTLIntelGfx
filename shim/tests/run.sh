@@ -39,6 +39,6 @@ for t in "${tests[@]}"; do
 	    -I"$out" -I"$here" -I"$root/shim/include" ${XG_PCIIDS:+-I"$XG_PCIIDS"} -o "$out/$t${EXE:-}" "$src"; then
 		echo "FAIL $t (compile)"; fail=1; continue
 	fi
-	if "$out/$t${EXE:-}"; then echo "ok   $t"; else echo "FAIL $t"; fail=1; fi
+	if XG_ROOT="$root" "$out/$t${EXE:-}"; then echo "ok   $t"; else echo "FAIL $t"; fail=1; fi
 done
 exit $fail

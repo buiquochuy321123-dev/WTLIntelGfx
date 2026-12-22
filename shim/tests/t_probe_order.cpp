@@ -3,7 +3,7 @@
  * xg_probe must allocate its OSDictionary before it looks up and retains the PCI devices. If the allocation came
  * after and failed, the early "return -12" would leave the retained devices unreleased. This is a static check of the
  * order in the source text (the function needs the IOKit headers and cannot be built on the host). XG_PROBE_SRC may name
- * another copy of xg_kext.cpp.
+ * another copy of xg_kext.cpp, and run.sh sets XG_ROOT.
  */
 #include <cstdio>
 #include <cstdlib>
@@ -43,16 +43,14 @@ main(void)
 	CHECK(probe_order_ok(late) == 0);
 	CHECK(probe_order_ok("nothing here") == -1);
 
-	/* the real source: __FILE__ is the absolute path of this test, the source is two folders up */
+	/* the real source: run.sh sets XG_ROOT to the repository folder */
 	std::string path;
 	const char *over = getenv("XG_PROBE_SRC");
 	if (over && *over) {
 		path = over;
 	} else {
-		path = __FILE__;
-		size_t cut = path.find_last_of("/\\");
-		if (cut != std::string::npos) path.resize(cut);
-		path += "/../src/xnu/xg_kext.cpp";
+		const char *root = getenv("XG_ROOT");
+		path = std::string(root ? root : ".") + "/shim/src/xnu/xg_kext.cpp";
 	}
 	FILE *fp = fopen(path.c_str(), "rb");
 	CHECK(fp != NULL);
