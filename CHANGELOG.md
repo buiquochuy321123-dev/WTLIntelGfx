@@ -2,6 +2,14 @@
 
 Versions are the kext's `CFBundleVersion`. "Booted" means the version ran on the test laptop (Legion 5 15IAX10, Arrow Lake iGPU `8086:7D67`); "built" means it compiled and has not been run. Prereleases with a binary: v0.0.27, v0.0.35, v0.0.36, v0.0.38, v0.0.45, v0.0.46 and v0.0.47.
 
+## Unreleased (kexts, built, not run on hardware)
+
+- NMIntelFB sets `IOFBDependentID` and `IOFBDependentIndex` before `IOFramebuffer::start`. IOGraphics looks up the
+  shared controller in `start`; with the property set afterwards the controller stayed null until the first open, and
+  a power change queued at boot could fault on it (NullMoth's nvidia-macos-driver issue 555 shows the panic on other
+  laptops). Not run on hardware: check that the kernel log of a boot with NMIntelFB shows the panel published and no
+  panic in `IOFramebuffer::powerStateWillChangeTo`.
+
 ## Unreleased (plugin, booted: N-384, 2026-11-26)
 
 - Metal plugin: a texture barrier now refreshes the self-read snapshot. The finding is jxy333967's
