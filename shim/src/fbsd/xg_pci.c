@@ -1892,7 +1892,7 @@ xg_pci_read_config_method(device_t dev, device_t child, int reg, int width)
 {
 	struct xg_pci_dinfo *di = xg_pci_di(child);
 
-	if (reg < 0 || reg > PCIE_REGMAX || (width != 1 && width != 2 && width != 4))
+	if (reg < 0 || (width != 1 && width != 2 && width != 4) || reg + width > PCIE_REGMAX + 1 || reg % width != 0)
 		return (~0u);
 	return (xg_pci_xnu_cfg_read(di->xh, reg, width));
 }
@@ -1902,7 +1902,7 @@ xg_pci_write_config_method(device_t dev, device_t child, int reg, uint32_t val, 
 {
 	struct xg_pci_dinfo *di = xg_pci_di(child);
 
-	if (reg < 0 || reg > PCIE_REGMAX || (width != 1 && width != 2 && width != 4))
+	if (reg < 0 || (width != 1 && width != 2 && width != 4) || reg + width > PCIE_REGMAX + 1 || reg % width != 0)
 		return;
 	xg_pci_xnu_cfg_write(di->xh, reg, val, width);
 }

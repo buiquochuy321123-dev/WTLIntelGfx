@@ -22,7 +22,7 @@ root0                      xg_root_driver, also root_bus (LinuxKPI's linux_root_
 
 ## What is safe on the live iGPU
 
-- BARs come from IOKit's assigned ranges (`getDeviceMemoryWithRegister`). Nothing sizes a BAR (no 0xffffffff writes), nothing moves one, and decoding is never turned off. The raw BAR is only read to learn its type.
+- BARs come from IOKit's assigned ranges (`getDeviceMemoryWithRegister`). Nothing sizes a BAR (no 0xffffffff writes), nothing moves one, and decoding is never turned off. The raw BAR is only read to learn its type. That is about this file's own code: `pci_write_config` is a plain pass-through, so a driver that writes a BAR, COMMAND or the ROM register reaches the device. The accessors do refuse an offset that is not aligned to its width or whose access ends past 4096 bytes (they answer `~0` and write nothing).
 - Enumeration reads config space only.
 - `pci_set_powerstate` skips the write when the state does not change, as FreeBSD does.
 - Activating a memory BAR maps it uncached (`kIOMapInhibitCache`), like nexus on amd64, and sets MEMEN (already set on a running device). `RF_UNMAPPED` resources are not mapped.
