@@ -12,6 +12,14 @@ ${CC:-cc} -Wall -I"$root/plugin" -o "$out/commit_wait_test" "$here/commit_wait_t
 "$out/commit_wait_test" || rc=1
 ${CC:-cc} -Wall -I"$root/plugin" -o "$out/dump_open_test" "$here/dump_open_test.c" || exit 2
 "$out/dump_open_test" "$out" || rc=1
+${CC:-cc} -Wall -I"$root/plugin" -o "$out/pci_class_test" "$here/pci_class_test.c" || exit 2
+"$out/pci_class_test" || rc=1
+# the Intel model name must come from a display controller
+if sed -n '/^static NSString \*nvmtl_intel_model/,/^}/p' "$root/plugin/NVMTLDevice.m" | grep -q 'nvmtl_pci_class_is_display'; then
+    echo "ok   nvmtl_intel_model checks the PCI class"
+else
+    echo "FAIL nvmtl_intel_model does not check the PCI class"; rc=1
+fi
 # the xe-live blur dump must open its file through nvmtl_dump_open, not with a plain O_CREAT|O_TRUNC open
 if grep -q 'nvmtl-blur' "$root/plugin/NVMTLObjects.m" &&
    grep -A2 'nvmtl-blur' "$root/plugin/NVMTLObjects.m" | grep -q 'nvmtl_dump_open'; then
