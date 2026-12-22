@@ -14,6 +14,7 @@
 #include <IOKit/pci/IOPCIDevice.h>
 #include <architecture/i386/pio.h>
 #include <kern/thread_call.h>
+#include <kern/kern_types.h>
 #include <libkern/c++/OSDictionary.h>
 #include <libkern/c++/OSNumber.h>
 #include <mach/kmod.h>
@@ -24,6 +25,12 @@
 #include "xg_fd.h"
 #include "xg_vmap.h"
 #include "xg_fbreloc.h"
+#include "xg_wait.h"
+
+/* the FreeBSD side cannot see XNU's headers, so the wait flags it uses are checked here */
+static_assert(XG_THREAD_UNINT == THREAD_UNINT && XG_THREAD_ABORTSAFE == THREAD_ABORTSAFE, "XG_THREAD_* flags");
+static_assert(XG_THREAD_AWAKENED == THREAD_AWAKENED && XG_THREAD_TIMED_OUT == THREAD_TIMED_OUT &&
+    XG_THREAD_INTERRUPTED == THREAD_INTERRUPTED, "XG_THREAD_* results");
 
 extern "C" {
 void xg_start_stage(int stage);
