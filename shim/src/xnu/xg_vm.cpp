@@ -340,6 +340,18 @@ xg_vm_x_kextract(const void *va)
 	return pa != 0 ? pa + (a & PAGE_MASK) : 0;
 }
 
+/* osfmk/i386/pmap.h: exported to kexts (com.apple.kpi.unsupported) but not declared in the SDK */
+extern "C" struct pmap *kernel_pmap;
+extern "C" ppnum_t pmap_find_phys(struct pmap *pmap, addr64_t va);
+
+extern "C" unsigned long long
+xg_vm_x_entered(const void *va)
+{
+	ppnum_t pn = pmap_find_phys(kernel_pmap, (addr64_t)(uintptr_t)va);
+
+	return pn != 0 ? ptoa_64((unsigned long long)pn) + ((uintptr_t)va & PAGE_MASK) : 0;
+}
+
 extern "C" unsigned long long
 xg_vm_x_memsize(void)
 {
