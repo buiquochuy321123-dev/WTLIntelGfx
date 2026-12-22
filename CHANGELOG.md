@@ -2,6 +2,24 @@
 
 Versions are the kext's `CFBundleVersion`. "Booted" means the version ran on the test laptop (Legion 5 15IAX10, Arrow Lake iGPU `8086:7D67`); "built" means it compiled and has not been run. Prereleases with a binary: v0.0.27, v0.0.35, v0.0.36, v0.0.38, v0.0.45, v0.0.46 and v0.0.47.
 
+## Unreleased (plugin and translator, text and host tests only: not compiled, not run on hardware)
+
+- Metal plugin: presents run on a serial queue named `nvmtl.present`, not inline when a command buffer retires.
+  `-[CAMetalDrawable present]` takes the layer lock that `nextDrawable` holds, and the Metal HUD waits inside
+  `nextDrawable` for a command buffer queued behind the presenting one, so the two deadlocked. A present can now
+  run after the completion handler. `NVMTL_PRESENT_INLINE=1` brings the old loop back. Port of NullMoth's 3e8efa30.
+  Not compiled.
+- Metal plugin: the trace ID of a command buffer or encoder is taken under a private lock, not `@synchronized` on the
+  app's object. An app that holds that lock while it waits for the scheduled handler no longer hangs against the
+  Metal HUD. Port of NullMoth's be6875d9. Not compiled.
+- Metal plugin: shader cache entries end in a 16 byte footer (length and hash) and are written to a temporary file,
+  flushed, then renamed. A file that fails the check is removed and translated again, so an entry written by an
+  older build is translated once more after the update. Nothing is written once the Vulkan backend is down in the
+  process. Port of NullMoth's ed74be03. Not compiled.
+- Translator: a panic in any of the wrapper's 19 exported functions returns the failure value and a message in
+  the error buffer, and no longer aborts the host process. Hand port of the guard in NullMoth's f9e3dd03.
+  The crate was not compiled here, because its dependencies cannot be fetched.
+
 ## Unreleased (plugin, booted: N-384, 2026-11-26)
 
 - Metal plugin: a texture barrier now refreshes the self-read snapshot. The finding is jxy333967's
