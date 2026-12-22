@@ -14,6 +14,7 @@ void nvlog(const char *fmt, ...);
 void nvlog_raw(const char *fmt, ...);
 
 #import "NVMTLObjects.h"
+#import "nvmtl_commit_wait.h"   // <wtl>
 #import <objc/runtime.h>
 #import <objc/message.h>
 static int nvmtl_trace_on(void);
@@ -5334,11 +5335,13 @@ static void nvmtl_xe_race_watch(NVMTLCommandBuffer *cb) {
 - (void)commit {
     BOOL surf = _surfDirty.count > 0;
     if (!surf) for (NVMTLSubmissionPart *p in _parts) if ([p isKindOfClass:[NVMTLSubmissionPart class]] && p->surfaces.count) { surf = YES; break; }
+    BOOL evwait = NO;   // <wtl> a wait for an event may need a signal from a later commit: no I-119 wait then
+    for (NVMTLSubmissionPart *p in _parts) if ([p isKindOfClass:[NVMTLSubmissionPart class]] && p->waitEvent) { evwait = YES; break; }
     nvmtl_xe_race_watch(self);
     [self nvmtlSubmitWithEvents];
-    { const unsigned m = nvmtl_xe_live_mask();
-      if ((m && ((m & 8) || (_xeKinds & m))) || (nvmtl_xe_app_wait() && !(nvmtl_xe_live_raw() & 64) && (surf || (_xeKinds & 4))))
-          [self waitUntilCompleted]; }
+    // the GPU work only: completed handlers may commit again or sync to this thread, and the full wait would wait for them
+    if (nvmtl_commit_waits(nvmtl_xe_live_mask(), nvmtl_xe_live_raw(), _xeKinds, surf, nvmtl_xe_app_wait(), evwait))
+        [self nvmtlWaitForGPU];
     // NVMTL_DEBUG_WAIT_EACH=1: every command buffer is waited for and its completion traced, so a GPU hang is pinned to
     // the command buffer (and the debug groups traced before it) that never finished. A diagnostic: it serialises the app.
     static int each = -1; if (each < 0) { const char *e = getenv("NVMTL_DEBUG_WAIT_EACH"); each = e && e[0] == '1'; }
@@ -5410,6 +5413,12 @@ static void nvmtl_xe_race_watch(NVMTLCommandBuffer *cb) {
 }
 - (CFTimeInterval)kernelStartTime { return _legacyKernelStart; }
 - (CFTimeInterval)kernelEndTime { return _legacyKernelEnd; }
+// <wtl> Until the GPU work is done and the completed handlers are queued, not until they have returned.
+- (void)nvmtlWaitForGPU {
+    [_completionCondition lock];
+    while (!_completionReady) [_completionCondition wait];
+    [_completionCondition unlock];
+}
 - (void)waitUntilCompleted {
     _nWait++; [_completionCondition lock];
     while (!_completionReady) [_completionCondition wait];
