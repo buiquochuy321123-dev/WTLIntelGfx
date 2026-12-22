@@ -658,7 +658,15 @@ public:
     // right after such a call (N-258, panic 00:17). The boot mode never changes under us.
     struct NVRMVramRequest fBootDesc = {};
     bool fBootDescOK = false;
+    IOLock *fBootLock = nullptr;   // the first description maps the aperture once, whichever thread asks first
     IOReturn describeBootFramebuffer(IOFramebuffer *ifb, struct NVRMVramRequest *r) {
+        if (fBootDescOK || !fBootLock) return describeBootFramebufferOnce(ifb, r);
+        IOLockLock(fBootLock);
+        IOReturn ret = describeBootFramebufferOnce(ifb, r);
+        IOLockUnlock(fBootLock);
+        return ret;
+    }
+    IOReturn describeBootFramebufferOnce(IOFramebuffer *ifb, struct NVRMVramRequest *r) {
         if (fBootDescOK) {
             r->kva = fBootDesc.kva; r->phys = fBootDesc.phys; r->width = fBootDesc.width; r->height = fBootDesc.height;
             r->pitch = fBootDesc.pitch; r->actualSize = fBootDesc.actualSize; r->size = fBootDesc.size;
@@ -870,6 +878,9 @@ public:
 #endif
             ALOG("display machine framebuffer count after the family sweep = %u", fDM ? fDM->getFramebufferCount() : 0xFFFFFFFFu);
             fRegLock = IOLockAlloc();
+#ifdef NMX_XEGFX
+            fBootLock = IOLockAlloc();
+#endif
             ALOG("multi-head: up to %u heads, registration lock %p%s", kNvMaxFB, fRegLock,
                  fRegLock ? "" : " -- NULL: two sysctl writers could interleave a registration");
 #if defined(NMX_XEGFX)
