@@ -19,15 +19,18 @@ for t in "${tests[@]}"; do
 	src="$here/$t.c"; cc="$CC -std=gnu11"
 	[ -f "$here/$t.cpp" ] && { src="$here/$t.cpp"; cc="$CXX -std=gnu++17"; }
 	while read -r _ _ var; do
+		var=${var%$'\r'}
 		[ -n "${!var:-}" ] || { echo "skip $t ($var is not set)"; continue 2; }
 	done < <(grep '^// needs: ' "$src")
 	: > "$out/$t.inc"
 	while read -r _ _ file names; do
+		names=${names%$'\r'}
 		(cd "$root" && $PYTHON shim/tests/extract.py "$file" $names) >> "$out/$t.inc" || { echo "FAIL $t (extract)"; fail=1; continue 2; }
 	done < <(grep '^// extract: ' "$src")
 	# "// consts: PATH NAME..." copies #define lines of an XNU header (PATH under $XG_XNU_REF) next to the test
 	: > "$out/$t.consts.inc"
 	while read -r _ _ file names; do
+		names=${names%$'\r'}
 		f="${XG_XNU_REF:-/nonexistent}/$file"
 		if [ ! -f "$f" ]; then echo "skip $t (set XG_XNU_REF to an XNU source tree)"; continue 2; fi
 		for n in $names; do grep -E "^#define[[:space:]]+$n[[:space:]]" "$f" >> "$out/$t.consts.inc"; done
