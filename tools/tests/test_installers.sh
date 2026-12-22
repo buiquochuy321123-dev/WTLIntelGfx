@@ -70,5 +70,12 @@ done
 mkdir -p "$W/agdc.kext"; echo new > "$W/agdc.kext/id"
 run agdc-copyfail tools/install.sh XEGFX_AGDC="$W/agdc.kext" DITTO_FAIL_SRC=agdc.kext; [ $RC != 0 ] || bad "a failed AGDC copy exits 0"
 grep -q 'back as they were' "$T/out" || bad "no rollback after a failed AGDC copy"; same_as_old
+# NMIntelFB outranks XeGfxIntelFB: tools/install.sh leaves it alone unless it is asked for
+mkdir -p "$W/ifb.kext"; echo new > "$W/ifb.kext/id"
+run ifb-default tools/install.sh XEGFX_INTELFB="$W/ifb.kext"; [ $RC = 0 ] || bad "install with a framebuffer kext at hand fails ($(tail -n1 "$T/out"))"
+[ "$(cat "$T/ext/NMIntelFB.kext/id")" = old ] || bad "NMIntelFB is replaced without XEGFX_NMINTELFB=1"
+run ifb-asked tools/install.sh XEGFX_INTELFB="$W/ifb.kext" XEGFX_NMINTELFB=1; [ $RC = 0 ] || bad "install with XEGFX_NMINTELFB=1 fails ($(tail -n1 "$T/out"))"
+[ "$(cat "$T/ext/NMIntelFB.kext/id")" = new ] || bad "NMIntelFB is not installed with XEGFX_NMINTELFB=1"
+grep -q 'framebuffer kexts installed' "$T/out" || bad "the end message does not list the framebuffer kexts"
 [ $fail = 0 ] && echo "ok: installers"
 exit $fail

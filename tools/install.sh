@@ -1,7 +1,8 @@
 #!/bin/bash
 # Installs out/XeGfx.kext into /Library/Extensions and rebuilds the auxiliary kernel collection beside the old one,
 # keeping a backup and checking that every third-party kext of the old collection is still in the new one.
-# Run as root. XEGFX_MODE=uninstall removes it again. The kext loads idle; sysctl debug.xegfx_start=1 starts it.
+# Run as root. XEGFX_MODE=uninstall removes it again. The kext loads idle; sysctl debug.xegfx_stage=N runs its stages.
+# NMIntelFB is installed only with XEGFX_NMINTELFB=1 (it outranks XeGfxIntelFB); XEGFX_FORCE=1 allows an install while XeGfx is loaded.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd); EXT=${XEGFX_EXT:-/Library/Extensions}; KC=${XEGFX_KC:-/Library/KernelCollections/AuxiliaryKernelExtensions.kc}; BKROOT=${XEGFX_BKROOT:-/Library/XeGfx}
 K=/System/Library/Kernels/kernel; KARG=(--allow-missing-kdk); [ -f "$K" ] && KARG+=(--kernel "$K")
@@ -39,7 +40,8 @@ if [ "$MODE" = install ]; then
   rm -rf "$EXT/XeGfx.kext"; mv "$EXT/XeGfx.kext.new" "$EXT/XeGfx.kext"
   # NMIntelFB takes the built-in panel at boot so the accelerator above can drive it (X6); optional
   IFB=${XEGFX_INTELFB:-$(dirname "$(dirname "$(dirname "$ACC")")")/NMIntelFB/NMIntelFB.kext}
-  if [ -d "$IFB" ]; then
+  # it matches every Intel display device at a higher score than XeGfxIntelFB, so it is only installed when asked for
+  if [ "${XEGFX_NMINTELFB:-0}" = 1 ] && [ -d "$IFB" ]; then
     rm -rf "$EXT/NMIntelFB.kext.new"; ditto "$IFB" "$EXT/NMIntelFB.kext.new"
     chown -R root:wheel "$EXT/NMIntelFB.kext.new"; chmod -R 755 "$EXT/NMIntelFB.kext.new"
     rm -rf "$EXT/NMIntelFB.kext"; mv "$EXT/NMIntelFB.kext.new" "$EXT/NMIntelFB.kext"
@@ -86,4 +88,5 @@ if [ "$MODE" = install ]; then printf '%s\n' "$INS" | grep -q '^org.watchtheligh
 else printf '%s\n' "$INS" | grep -q '^org.watchthelight.XeGfx[[:space:]]' && die "XeGfx still in the new collection"; fi
 for b in $OLD; do printf '%s\n' "$INS" | grep -q "^$b[[:space:]]" || die "$b was in the old collection but is missing from the new one"; done
 mv -f "$NEW" "$KC"; CHANGED=0
-echo "xegfx: $MODE done (backup $BK, kept: $(echo $OLD | wc -w | tr -d ' ') kexts); reboot to apply"
+FBS=$(cd "$EXT" && ls -d XeGfxIntelFB.kext NMIntelFB.kext 2>/dev/null | tr '\n' ' ' || true)
+echo "xegfx: $MODE done (framebuffer kexts installed: ${FBS:-none}; backup $BK, kept: $(echo $OLD | wc -w | tr -d ' ') kexts); reboot to apply"

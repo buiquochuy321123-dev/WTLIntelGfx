@@ -230,14 +230,18 @@ build/build_xegfx.sh          # XeGfx.kext into out/: objects, licence gate, lin
 build/build_xegfxaccel.sh     # XeGfxAccel.kext, the Metal accelerator
 build/build_xegfxintelfb.sh   # XeGfxIntelFB.kext
 build/build_xegfxagdc.sh      # XeGfxAGDC.kext
-build/build_nmintelfb.sh      # NMIntelFB.kext, the boot framebuffer on the iGPU
+build/build_nmintelfb.sh      # NMIntelFB.kext, the boot framebuffer on the iGPU (installed only with XEGFX_NMINTELFB=1)
 build/build_plugin.sh         # the Metal plugin, NVMTLDriver (RELEASE=1 for a release build)
 build/build_xlate.sh          # libnvmtl_translate.dylib, Metal AIR to SPIR-V
 userland/scripts/build_*.sh   # libdrm, Mesa ANV and the Vulkan loader
 sudo tools/install.sh         # into the auxiliary kernel collection (XEGFX_MODE=uninstall to remove)
 ```
 
-Kexts and the plugin land in `~/src/XeGfx-build` (`OUTROOT`, `XEGFX_OUT`). `build/xeaccel-pkg` and `build/xeintelfb-pkg` hold install scripts that swap one kext in the auxiliary collection and keep a backup. `tools/kpi_split.py` and the link check use [WTLKcAbi](https://github.com/watchthelight-labs/WTLKcAbi), expected in `~/src/kcabi`.
+Kexts and the plugin land in `~/src/XeGfx-build` (`OUTROOT`, `XEGFX_OUT`). `build/xeaccel-pkg` and `build/xeintelfb-pkg` hold install scripts that swap one kext in the auxiliary collection and keep a backup. `tools/link.sh` stops when the GuC firmware `mtl_guc_70.bin` is missing from the linux-firmware checkout (`XEGFX_FW`); `XEGFX_NO_FW=1` links without it.
+
+`tools/install.sh` installs NMIntelFB only with `XEGFX_NMINTELFB=1`, because it outranks XeGfxIntelFB and takes every Intel display device; the last line of the script lists the framebuffer kexts that ended up installed. The install scripts put the old kexts back when the collection build fails, and they refuse to install while a XeGfx kext is loaded. These kexts load again at every boot, so a reboot does not lift that: set `XEGFX_FORCE=1` to go on anyway (the running copy then stays the old one until the next boot). An uninstall is never refused.
+
+`tools/kpi_split.py` and the link check use [WTLKcAbi](https://github.com/watchthelight-labs/WTLKcAbi), expected in `~/src/kcabi`.
 
 ## Layout
 
