@@ -26,6 +26,7 @@
 #include <dev/pci/pcivar.h>
 #include <dev/pci/pci_private.h>
 #include "xg_pci_xnu.h"
+#include "xg_dma.h"
 
 /* vm/pmap.h drags in per-CPU inlines the shim build rejects; this is the one call needed (vm area) */
 vm_paddr_t pmap_kextract(vm_offset_t va);
@@ -1517,6 +1518,21 @@ bus_dma_tag_create(bus_dma_tag_t parent, bus_size_t alignment, bus_addr_t bounda
 	u_int nseg;
 
 	*dmat = NULL;
+	/* bus addresses are physical addresses here: with an IOMapper live the device would DMA to the wrong place */
+	if (parent != NULL && xg_dma_iommu_active()) {
+		static int warned;
+		int allow = 0;
+
+		(void)getenv_int("xegfx.allow_iommu", &allow);
+		if (!allow) {
+			if (!warned) {
+				warned = 1;
+				printf("xegfx: VT-d is active, so DMA addresses would be wrong: turn VT-d off or set "
+				    "DisableIoMapper in OpenCore (xegfx.allow_iommu=1 goes on anyway)\n");
+			}
+			return (ENXIO);
+		}
+	}
 	/* x86 dropped filter functions; same answer here */
 	if (filter != NULL || filterarg != NULL)
 		return (EINVAL);
