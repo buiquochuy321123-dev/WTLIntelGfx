@@ -264,6 +264,8 @@ def main():
     ap.add_argument("--one", help="compile one shim source (shim flags, all errors shown) into out/one/; for parallel work")
     ap.add_argument("--json", default=os.path.join(ROOT, "out/score.json"))
     a = ap.parse_args()
+    os.makedirs(os.path.join(ROOT, "out"), exist_ok=True)  # absent in a fresh checkout (gitignored)
+    os.makedirs(os.path.dirname(os.path.abspath(a.json)), exist_ok=True)
     if a.one:
         src = os.path.abspath(a.one)
         o = os.path.join(ROOT, "out/one", os.path.basename(src) + ".o")
