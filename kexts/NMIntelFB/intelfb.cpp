@@ -204,6 +204,7 @@ private:
 
     uint32_t rd(uint32_t off) const { return *(volatile uint32_t *)(fRegs + off); }
     bool adoptFirmwareMode();
+    void freeSurfLock() { if (fSurfLock) { IOLockFree(fSurfLock); fSurfLock = nullptr; } }
     // nmintelfbcache=1 write-combined, 2 cache-inhibited, else IOKit's default for device memory
     void mapSurface() {
         unsigned c = 0; PE_parse_boot_argn("nmintelfbcache", &c, sizeof c);
@@ -397,9 +398,11 @@ bool NMIntelFB::start(IOService *provider)
     // controller is null until open() and a power change queued at boot faults on it (upstream nvidia-macos-driver #555)
     setProperty("IOFBDependentID", 0x4E56524D00000001ull, 64);
     setProperty("IOFBDependentIndex", 4ull, 32);
-    if (!IOFramebuffer::start(provider)) { fVBuf->complete(); OSSafeReleaseNULL(fVBuf); return false; }
-    fSurfLock = IOLockAlloc();
-    fSurfMap = fVBuf->map();
+    fSurfLock = IOLockAlloc();   // before the framebuffer is published: a call for the surface can come from then on
+    if (!fSurfLock || !IOFramebuffer::start(provider)) { freeSurfLock(); fVBuf->complete(); OSSafeReleaseNULL(fVBuf); return false; }
+    IOLockLock(fSurfLock);
+    if (!fSurfMap) fSurfMap = fVBuf->map();
+    IOLockUnlock(fSurfLock);
     if (IOWorkLoop *wl = getWorkLoop()) {
         fTimer = IOTimerEventSource::timerEventSource(this, [](OSObject *o, IOTimerEventSource *t) {
             ((NMIntelFB *)o)->sample(); t->setTimeoutMS(2000); });
@@ -443,7 +446,8 @@ bool NMIntelFB::start(IOService *provider)
     // both properties go in before IOFramebuffer::start, as in the virtual path above
     setProperty("IOFBDependentID", 0x4E56524D00000001ull, 64);
     setProperty("IOFBDependentIndex", 4ull, 32);
-    if (!IOFramebuffer::start(provider)) { if (counted) nmifbGuardUndo(); OSSafeReleaseNULL(fMMIO); fRegs = nullptr; return false; }
+    fSurfLock = IOLockAlloc();   // before the framebuffer is published, as above
+    if (!fSurfLock || !IOFramebuffer::start(provider)) { if (counted) nmifbGuardUndo(); freeSurfLock(); OSSafeReleaseNULL(fMMIO); fRegs = nullptr; return false; }
     // Head 4 of the NVIDIA accelerator (NVAccel): WindowServer composites this panel on the NVIDIA card and the
     // display pipe copies each frame into fSurfMap. Without NVAccel the panel stays a plain framebuffer.
     // The kernel mapping of the surface is made only when NVAccel asks for the scanout (head 4 copy path): a
@@ -467,7 +471,7 @@ void NMIntelFB::stop(IOService *provider)
     // thread_call_cancel_wait is not exported to kexts: cancel and retry the free until the callback is out (as NVRMFB)
     if (fVblTimer) { thread_call_cancel(fVblTimer); while (!thread_call_free(fVblTimer)) { thread_call_cancel(fVblTimer); IOSleep(5); } fVblTimer = nullptr; }
     OSSafeReleaseNULL(fSurfMap); OSSafeReleaseNULL(fMMIO); fRegs = nullptr;
-    if (fSurfLock) { IOLockFree(fSurfLock); fSurfLock = nullptr; }
+    freeSurfLock();
     IOFramebuffer::stop(provider);
 }
 
