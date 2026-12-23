@@ -8,8 +8,8 @@ on:
 
 jobs:
   build-plugin:
-    runs-on: macos-15-intel
-    timeout-minutes: 20
+    runs-on: macos-15
+    timeout-minutes: 15
 
     steps:
       - name: Checkout WTLIntelGfx (137618a)
