@@ -145,6 +145,11 @@ Versions are the kext's `CFBundleVersion`. "Booted" means the version ran on the
   copies the argument in. The copy can be made to sleep, and in that time the number could be closed and go to another
   process, whose buffers the call then reached. It returns EBADF now. bayernliga123's fork closed the same gap by
   holding the file from the first check on. Host test `t_remote_ioctl`, not run on hardware.
+- `spin_unlock()` gives the mutex back before it lets preemption in. LinuxKPI has the two steps the other way round,
+  which costs nothing on FreeBSD. On XNU the thread could be switched out between them with the lock still taken, and a
+  thread that wanted it inside another spinlock then spun with preemption off. The longest spin of a boot was above 1 ms
+  in 14 of 33 boots so far and 74 ms in the worst one, which this can explain. bayernliga123's fork reordered the lock
+  as well. Host test `t_spin_unlock`, not run on hardware.
 
 ## Unreleased (plugin, booted: N-384, 2026-11-26)
 
