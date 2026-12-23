@@ -141,6 +141,10 @@ Versions are the kext's `CFBundleVersion`. "Booted" means the version ran on the
   render node could stop the Mac. It returns NULL now, as on Linux, and the second destroy gets EINVAL. This is
   FreeBSD's fix de87d1678ddc by Emmanuel Vadot, which is newer than the tree the kext is built from. Host test
   `t_idr_remove`, not run on hardware.
+- The ioctl by number that XeGfxAccel offers WindowServer checks the opener where it takes the file, not only before it
+  copies the argument in. The copy can be made to sleep, and in that time the number could be closed and go to another
+  process, whose buffers the call then reached. It returns EBADF now. bayernliga123's fork closed the same gap by
+  holding the file from the first check on. Host test `t_remote_ioctl`, not run on hardware.
 
 ## Unreleased (plugin, booted: N-384, 2026-11-26)
 
