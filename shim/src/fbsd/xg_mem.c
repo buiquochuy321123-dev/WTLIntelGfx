@@ -15,6 +15,7 @@
 
 MALLOC_DEFINE(M_TEMP, "temp", "misc temporary data buffers");
 MALLOC_DEFINE(M_DEVBUF, "devbuf", "device driver memory");
+MALLOC_DECLARE(M_KMALLOC);	/* LinuxKPI: kmalloc, kvmalloc, vmalloc */
 
 #define XG_HDR		16
 #define XG_MAGIC	0x5867414cu	/* "XgAL" */
@@ -212,7 +213,12 @@ void *
 		xg_nw_note_open(size, flags);
 		h = (flags & M_ZERO) ? IOMallocZero(size + XG_HDR) : IOMalloc(size + XG_HDR);
 		if (h == NULL) {
-			if (flags & M_WAITOK)
+			/*
+			 * XNU refuses a block above 2 GiB, and an ioctl can ask for one: the buffer count of execbuffer2 and the
+			 * length of a userptr size an array. Linux code tests kvmalloc(GFP_KERNEL) for NULL. FreeBSD code does
+			 * not, so for its types this stays a panic that names the caller.
+			 */
+			if ((flags & M_WAITOK) && type != M_KMALLOC)
 				panic("xegfx: malloc(%zu, %s) failed with M_WAITOK", size, type ? type->ks_shortdesc : "?");
 			return (NULL);
 		}
@@ -400,6 +406,9 @@ contigmalloc(unsigned long size, struct malloc_type *type, int flags, vm_paddr_t
 	unsigned long long pa = 0;
 	void *p;
 
+	/* XNU panics for 512 GiB and more here, where it refuses a plain block; execbuffer2's fence count gets that far */
+	if (size > 1ul << 31)
+		return (NULL);
 	size = round_page(size);
 	xg_nw_note_open(size, flags);
 	p = IOMallocContiguous(size, MAX(alignment, PAGE_SIZE), &pa);

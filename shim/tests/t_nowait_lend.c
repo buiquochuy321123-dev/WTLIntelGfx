@@ -21,6 +21,7 @@ static void host_free(void *p) { free(p); }
 typedef unsigned u_int;
 typedef void *xg_call_t;
 struct malloc_type { const char *ks_shortdesc; };
+static struct malloc_type M_KMALLOC[1];
 struct xg_spin { unsigned long long t0; unsigned n, counted; };
 #define M_NOWAIT 0x1
 #define M_WAITOK 0x2

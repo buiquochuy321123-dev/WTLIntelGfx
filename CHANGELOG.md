@@ -164,6 +164,12 @@ Versions are the kext's `CFBundleVersion`. "Booted" means the version ran on the
   return while the timer was about to run or had armed itself again, and `callout_stop` returned 0 for a timer that was
   not armed, which `del_timer_sync` reports as an armed one. The leak was found by bayernliga123, whose fork also uses
   one queue. Host test `t_callout`, not run on hardware.
+- A size chosen in an ioctl no longer panics the machine when XNU cannot serve it. `execbuffer2` with 15.8 million
+  buffers or more, and a userptr of 1 TiB or more, asked for an array above 2 GiB. XNU refuses that, and the shim's
+  `malloc` panicked over the refusal, although i915 tests for NULL. 2^34 timeline fences ran into a panic of XNU's own,
+  for a contiguous block of 512 GiB. Any process that can open a render node could stop the Mac this way. `kvmalloc`
+  hands the NULL on now and `contigmalloc` refuses anything above 2 GiB, so the ioctl returns ENOMEM. Host test
+  `t_alloc_refused`, not run on hardware.
 
 ## Unreleased (plugin, booted: N-384, 2026-11-26)
 
