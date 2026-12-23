@@ -2,6 +2,9 @@ name: Build NVMTLDriver (UX3405CA + Patch 0018 + nullmoth #757)
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - ux3405ca-nvmtl-757
 
 jobs:
   build-plugin:
