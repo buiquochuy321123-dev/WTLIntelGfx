@@ -21,6 +21,7 @@ def check_libs(kext, name='Info.plist'):
             fails.append('%s/%s uses %s but does not declare %s' % (kext, name, needle, lib))
 
 for k in ('XeGfxIntelFB', 'NMIntelFB'): check_libs(k)
+NEEDS += (('sysctl_register_oid', 'com.apple.kpi.bsd'),)   # only the virtual-panel build has sysctls
 check_libs('NMIntelFB', 'Info-virtual.plist')
 
 # A kext that subclasses IONDRVFramebuffer depends on IONDRVSupport, which lives in the system collection. With

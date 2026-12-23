@@ -64,8 +64,8 @@ Versions are the kext's `CFBundleVersion`. "Booted" means the version ran on the
   `nvram xeintelfb-starts` reads 0 once the kext has been up for 120 s, and the log shows "boot guard: start declined,
   count back to" if a start ever fails.
 - The plists of the framebuffer kexts declare the libraries they import: XeGfxIntelFB `com.apple.kpi.mach`
-  (thread_call and clock functions) and NMIntelFB `com.apple.kpi.unsupported` (IODTNVRAM). Before, the import check
-  failed for both. XeGfxIntelFB no longer asks for `OSBundleRequired` Root: it is installed into the auxiliary
+  (thread_call and clock functions) and NMIntelFB `com.apple.kpi.unsupported` (IODTNVRAM); its virtual-panel build also
+  `com.apple.kpi.bsd` (sysctl). Before, the import check failed for all three. XeGfxIntelFB no longer asks for `OSBundleRequired` Root: it is installed into the auxiliary
   collection, where the key does nothing, and it could put the kext in a collection without IONDRVSupport. Built, not
   run on hardware.
 - NMIntelFB clears its boot guard with a zero count, as XeGfxIntelFB does, and both write NVRAM to disk.
@@ -81,7 +81,7 @@ Versions are the kext's `CFBundleVersion`. "Booted" means the version ran on the
   framebuffer aperture is mapped once under a lock, and the GPU address lock is created once, in `start`. Built, not
   run on hardware.
 - NMIntelFB maps the scan-out surface under one lock, so two NVAccel threads can no longer map it twice and leak one
-  mapping. Built, not run on hardware.
+  mapping. The lock exists before the framebuffer is published. Built, not run on hardware.
 - XeGfxAGDC: the 2560x1600 165 Hz timing of one laptop is given only when the PCI subsystem is 17AA:3E38; other
   machines decline the K5 link and scaler queries instead of getting the wrong panel. It checks every
   IONDRVFramebuffer for an Intel parent, not just the first one in the registry. It does not start on an OS whose
