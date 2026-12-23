@@ -150,6 +150,13 @@ Versions are the kext's `CFBundleVersion`. "Booted" means the version ran on the
   thread that wanted it inside another spinlock then spun with preemption off. The longest spin of a boot was above 1 ms
   in 14 of 33 boots so far and 74 ms in the worst one, which this can explain. bayernliga123's fork reordered the lock
   as well. Host test `t_spin_unlock`, not run on hardware.
+- An `M_NOWAIT` allocation with preemption off borrows from the next larger class of the reserve when its own is empty.
+  Until now it went to `IOMalloc`, which sleeps when its zone has to grow, and XNU panics on a thread that sleeps
+  there. The own class was empty 31 to 3867 times a boot in 36 of 55 boots; how many of those had preemption off is not
+  known. `debug.xegfx_mem` now tells: `lent` counts the borrowed blocks, `unsafe` the calls that still reach XNU's
+  allocator with preemption off, with the largest size. Borrowing is an idea of bayernliga123's fork, which returns NULL
+  when nothing is left. Here such a call still tries `IOMalloc`, because i915's `active_instance()` does not see a
+  failed allocation. Host test `t_nowait_lend`, not run on hardware.
 
 ## Unreleased (plugin, booted: N-384, 2026-11-26)
 

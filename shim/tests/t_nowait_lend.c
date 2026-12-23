@@ -1,0 +1,172 @@
+/*
+ * <wtl> project: xegfx | author: watchthelight </wtl>
+ * An M_NOWAIT malloc with preemption off must not enter IOMalloc while the reserve holds any block that is large
+ * enough: IOMalloc sleeps when its zone has to grow, and XNU panics on a thread that sleeps there. A thread that may
+ * sleep has to leave the larger classes alone. Borrowed blocks must go back to the class they came from.
+ */
+// extract: shim/src/fbsd/xg_mem.c xg_nw_size xg_nw_class_of xg_nw_lock xg_nw_unlock xg_nw_refill xg_nw_kick
+// extract: shim/src/fbsd/xg_mem.c xg_nw_start xg_nw_take xg_nw_note_open xg_nw_give (malloc) xg_hdr_of free xg_mem_diag
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+/* the host's allocator under other names: the shim's malloc and free take the usual ones below */
+static void *host_alloc(size_t n) { return calloc(1, n); }
+static void host_free(void *p) { free(p); }
+#define malloc xg_malloc
+#define free xg_free
+
+typedef unsigned u_int;
+typedef void *xg_call_t;
+struct malloc_type { const char *ks_shortdesc; };
+struct xg_spin { unsigned long long t0; unsigned n, counted; };
+#define M_NOWAIT 0x1
+#define M_WAITOK 0x2
+#define M_ZERO 0x100
+#define XG_TC_PRIORITY_KERNEL 1
+#define XG_HDR 16
+#define XG_MAGIC 0x5867414cu
+#define XG_NW_CLASSES 7
+#define XG_NW_CAP 512
+#define XG_NW_LOW 128
+struct xg_hdr { size_t size; uint32_t magic; uint32_t pool; };
+struct xg_nw_class { volatile u_int lock; int count; void *items[XG_NW_CAP]; };
+static struct xg_nw_class xg_nw[XG_NW_CLASSES];
+static xg_call_t xg_nw_call;
+static volatile u_int xg_nw_state, xg_nw_pending, xg_nw_misses, xg_nw_lent, xg_nw_open;
+static size_t xg_nw_open_max;
+
+#define atomic_cmpset_acq_int(p, o, n) (*(p) == (u_int)(o) ? (*(p) = (n), 1) : 0)
+#define atomic_cmpset_int atomic_cmpset_acq_int
+#define atomic_store_rel_int(p, v) (*(p) = (v))
+#define atomic_load_acq_int(p) (*(p))
+#define atomic_add_int(p, v) (*(p) += (v))
+#define cpu_spinwait() ((void)0)
+#define xg_spin_note(s, kind, name, file, line, owner) ((void)(s))
+#define panic(...) (printf(__VA_ARGS__), puts(""), exit(1))
+
+static int preempt_off, unsafe_calls, plain_calls, bad_free;
+static size_t sizes[16384];
+static void *blocks[16384];
+static int nblocks;
+static int preemption_enabled(void) { return preempt_off == 0; }
+static void *
+IOMalloc(unsigned long n)
+{
+	if (preempt_off)
+		unsafe_calls++;		/* the real one may sleep here */
+	plain_calls++;
+	blocks[nblocks] = host_alloc(n);
+	sizes[nblocks] = n;
+	return blocks[nblocks++];
+}
+static void *IOMallocZero(unsigned long n) { return IOMalloc(n); }
+static void
+IOFree(void *p, unsigned long n)
+{
+	for (int i = 0; i < nblocks; i++)
+		if (blocks[i] == p) {
+			if (sizes[i] != n)
+				bad_free++;
+			blocks[i] = NULL;
+			host_free(p);
+			return;
+		}
+	bad_free++;
+}
+static void IOFreeContiguous(void *p, unsigned long n) { bad_free++; }
+static unsigned long xg_contig_find(const void *p, bool remove) { return 0; }
+static void *
+thread_call_allocate_with_options(void (*fn)(void *, void *), void *a, int pri, u_int opt)
+{
+	return &xg_nw;
+}
+static int kicked;
+static void thread_call_enter1_delayed(xg_call_t c, void *a, unsigned long long t) { kicked++; }
+
+#include "t_nowait_lend.inc"
+
+static int failed;
+#define CHECK(c) do { if (!(c)) { printf("t_nowait_lend: line %d: %s\n", __LINE__, #c); failed++; } } while (0)
+
+static int
+filled(int from)
+{
+	int n = 0;
+
+	for (int c = from; c < XG_NW_CLASSES; c++)
+		n += xg_nw[c].count;
+	return n;
+}
+
+int
+main(void)
+{
+	static struct malloc_type type = { "test" };
+	static void *got[2048];
+	char diag[192];
+	int n, before, calls, dirty = 0, outside = 0;
+	unsigned char *b;
+
+	/* the first M_WAITOK block fills the reserve: 256 of each class */
+	b = xg_malloc(100, &type, M_WAITOK);
+	xg_free(b, &type);
+	CHECK(xg_nw_state == 2 && filled(0) == 7 * XG_NW_CAP / 2);
+
+	/* under a spinlock, more blocks than the class has, before the refill gets a CPU */
+	preempt_off = 1;
+	calls = plain_calls;
+	for (n = 0; n < 1000; n++) {
+		b = got[n] = xg_malloc(100, &type, M_NOWAIT | M_ZERO);
+		for (int i = 0; i < 100; i++)
+			dirty += b[i] != 0;
+		memset(b, 0xa5, 100);
+		outside += xg_hdr_of(b)->pool == 0 || xg_nw_size((int)xg_hdr_of(b)->pool - 1) < 100 + XG_HDR;
+	}
+	CHECK(unsafe_calls == 0 && plain_calls == calls);
+	CHECK(dirty == 0 && outside == 0);
+	CHECK(kicked == 1);			/* one refill is enough, and it is still on its way */
+	CHECK(xg_nw_misses == 1000 - 256 && xg_nw_lent == 1000 - 256 && xg_nw_open == 0);
+	CHECK(xg_nw[0].count == 256);		/* 64 bytes are too small to help */
+
+	/* every block goes back where it came from, still under the lock */
+	for (n = 0; n < 1000; n++)
+		xg_free(got[n], &type);
+	CHECK(filled(0) == 7 * XG_NW_CAP / 2 && bad_free == 0);
+	for (int c = 0; c < XG_NW_CLASSES; c++)
+		CHECK(xg_nw[c].count == XG_NW_CAP / 2);
+	preempt_off = 0;
+	xg_nw_refill(NULL, NULL);
+
+	/* a thread that may sleep takes its own class and then IOMalloc, never the larger classes */
+	before = filled(2);
+	calls = plain_calls;
+	for (n = 0; n < 300; n++)
+		got[n] = xg_malloc(100, &type, M_NOWAIT);
+	CHECK(filled(2) == before && plain_calls == calls + 300 - 256 && unsafe_calls == 0);
+	for (n = 0; n < 300; n++)
+		xg_free(got[n], &type);
+	CHECK(bad_free == 0);
+
+	/* what is left: above the largest class, and with every larger class empty. Both still get memory, and count */
+	preempt_off = 1;
+	b = xg_malloc(5000, &type, M_NOWAIT);
+	CHECK(b != NULL && unsafe_calls == 1 && xg_nw_open == 1 && xg_nw_open_max == 5000);
+	xg_free(b, &type);
+	for (n = 0; n < XG_NW_CAP; n++)		/* 256 of 2048 bytes, then 256 of 4096 */
+		got[n] = xg_malloc(1500, &type, M_NOWAIT);
+	CHECK(filled(5) == 0 && unsafe_calls == 1);
+	b = xg_malloc(1500, &type, M_NOWAIT);
+	CHECK(b != NULL && unsafe_calls == 2 && xg_nw_open == 2 && xg_nw_open_max == 5000);
+	xg_free(b, &type);
+	while (n > 0)
+		xg_free(got[--n], &type);
+	preempt_off = 0;
+	CHECK(bad_free == 0);
+
+	xg_mem_diag(diag, sizeof(diag));
+	CHECK(strstr(diag, ", lent ") != NULL && strstr(diag, ", unsafe 2 up to 5000") != NULL);
+	return failed != 0;
+}

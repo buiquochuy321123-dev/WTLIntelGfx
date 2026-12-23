@@ -11,7 +11,7 @@
 #include <vm/uma.h>
 #include <machine/atomic.h>
 #include <machine/cpu.h>
-#include "xg_xnu.h"
+#include "xg_sched_xnu.h"
 
 MALLOC_DEFINE(M_TEMP, "temp", "misc temporary data buffers");
 MALLOC_DEFINE(M_DEVBUF, "devbuf", "device driver memory");
@@ -24,10 +24,12 @@ size_t malloc_usable_size(const void *addr);
 
 /*
  * M_NOWAIT reserve. Linux GFP_ATOMIC callers allocate under spinlocks (i915_active_add_request in execbuffer), and
- * IOMalloc may block for a zone refill there: N-237 panicked "blocking while holding a spinlock". So M_NOWAIT takes
- * a preallocated block of its size class under a spin word; a thread call tops the classes up from a context that
- * may sleep. It still enters IOMalloc, which may block, when the reserve does not exist yet, the class is empty or the
- * block is over 4 KiB, so the reserve narrows the window and does not close it.
+ * IOMalloc may block for a zone refill there, which XNU panics on ("blocking while holding a spinlock"). So M_NOWAIT
+ * takes a preallocated block of its size class under a spin word; a thread call tops the classes up from a context
+ * that may sleep. When the class is empty, a thread with preemption off borrows from the next larger one that has a
+ * block, and one that may sleep goes to IOMalloc. With preemption off IOMalloc is entered only before the reserve
+ * exists, above 4 KiB and when all larger classes are empty too; debug.xegfx_mem counts that. Such a call must not get
+ * NULL instead: i915's active_instance() turns a failed allocation into a pointer its callers take for a good one.
  */
 #define XG_NW_CLASSES	7		/* 64 .. 4096 bytes including the header */
 #define XG_NW_CAP	512
@@ -40,7 +42,9 @@ struct xg_nw_class {
 static struct xg_nw_class xg_nw[XG_NW_CLASSES];
 static xg_call_t xg_nw_call;
 static volatile u_int xg_nw_state;	/* 0 cold, 1 starting, 2 up */
-static volatile u_int xg_nw_pending, xg_nw_misses;
+static volatile u_int xg_nw_pending, xg_nw_misses, xg_nw_lent;
+static volatile u_int xg_nw_open;	/* M_NOWAIT calls that entered XNU's allocator with preemption off */
+static size_t xg_nw_open_max;		/* and the largest size among them */
 
 static size_t
 xg_nw_size(int c)
@@ -125,27 +129,44 @@ xg_nw_start(void)
 static struct xg_hdr *
 xg_nw_take(size_t total)
 {
-	int c = xg_nw_class_of(total);
-	struct xg_nw_class *k;
+	int own = xg_nw_class_of(total);
 	struct xg_hdr *h = NULL;
-	int left = 0;
 
-	if (c < 0)
+	if (own < 0)
 		return (NULL);
-	k = &xg_nw[c];
-	xg_nw_lock(k);
-	if (k->count > 0) {
-		h = k->items[--k->count];
-		left = k->count;
+	for (int c = own; c < XG_NW_CLASSES && h == NULL; c++) {
+		struct xg_nw_class *k = &xg_nw[c];
+		int left = 0;
+
+		if (c > own && preemption_enabled())
+			break;		/* this thread may sleep in IOMalloc: the larger classes are for those that may not */
+		xg_nw_lock(k);
+		if (k->count > 0) {
+			h = k->items[--k->count];
+			left = k->count;
+		}
+		xg_nw_unlock(k);
+		if (left < XG_NW_LOW)
+			xg_nw_kick();
+		if (h != NULL)
+			h->pool = (uint32_t)c + 1;	/* free() gives it back to the class it came from */
+		if (c == own && h == NULL)
+			atomic_add_int(&xg_nw_misses, 1);
+		else if (c > own && h != NULL)
+			atomic_add_int(&xg_nw_lent, 1);
 	}
-	xg_nw_unlock(k);
-	if (h == NULL)
-		atomic_add_int(&xg_nw_misses, 1);
-	if (left < XG_NW_LOW)
-		xg_nw_kick();
-	if (h != NULL)
-		h->pool = (uint32_t)c + 1;
 	return (h);
+}
+
+/* before XNU's allocator is entered: count the M_NOWAIT calls that must not wait there and still might */
+static void
+xg_nw_note_open(size_t size, int flags)
+{
+	if ((flags & M_NOWAIT) == 0 || preemption_enabled())
+		return;
+	atomic_add_int(&xg_nw_open, 1);
+	if (size > xg_nw_open_max)
+		xg_nw_open_max = size;
 }
 
 /* true when the block went back to its class; a full class leaves it to the caller's IOFree */
@@ -184,12 +205,11 @@ void *
 	if ((flags & M_NOWAIT) && atomic_load_acq_int(&xg_nw_state) == 2 &&
 	    (h = xg_nw_take(size + XG_HDR)) != NULL) {
 		if (flags & M_ZERO)
-			memset(h, 0, size + XG_HDR);
-		h->pool = (uint32_t)xg_nw_class_of(size + XG_HDR) + 1;
+			memset((char *)h + XG_HDR, 0, size);
 	} else {
 		if ((flags & M_NOWAIT) == 0 && xg_nw_state == 0)
 			xg_nw_start();
-		/* still IOMalloc for M_NOWAIT before the reserve exists and above 4 KiB */
+		xg_nw_note_open(size, flags);
 		h = (flags & M_ZERO) ? IOMallocZero(size + XG_HDR) : IOMalloc(size + XG_HDR);
 		if (h == NULL) {
 			if (flags & M_WAITOK)
@@ -293,7 +313,8 @@ free(void *addr, struct malloc_type *type)
 	IOFree(h, h->size + XG_HDR);
 }
 
-/* for debug.xegfx_mem: the reserve's fill per class and how often M_NOWAIT found it empty */
+/* for debug.xegfx_mem: the reserve's fill per class, how often M_NOWAIT found its class empty, how often a larger one
+ * helped out, and how often a call with preemption off still went to XNU's allocator (with the largest size) */
 void
 xg_mem_diag(char *buf, unsigned long len)
 {
@@ -302,7 +323,8 @@ xg_mem_diag(char *buf, unsigned long len)
 	for (int c = 0; c < XG_NW_CLASSES && n > 0 && (unsigned long)n < len; c++)
 		n += snprintf(buf + n, len - n, " %zu:%d", xg_nw_size(c), xg_nw[c].count);
 	if (n > 0 && (unsigned long)n < len)
-		snprintf(buf + n, len - n, ", misses %u", xg_nw_misses);
+		snprintf(buf + n, len - n, ", misses %u, lent %u, unsafe %u up to %zu", xg_nw_misses, xg_nw_lent, xg_nw_open,
+		    xg_nw_open_max);
 }
 
 void
@@ -379,6 +401,7 @@ contigmalloc(unsigned long size, struct malloc_type *type, int flags, vm_paddr_t
 	void *p;
 
 	size = round_page(size);
+	xg_nw_note_open(size, flags);
 	p = IOMallocContiguous(size, MAX(alignment, PAGE_SIZE), &pa);
 	if (p == NULL)
 		return (NULL);
