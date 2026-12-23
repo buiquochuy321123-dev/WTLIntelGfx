@@ -170,6 +170,11 @@ Versions are the kext's `CFBundleVersion`. "Booted" means the version ran on the
   for a contiguous block of 512 GiB. Any process that can open a render node could stop the Mac this way. `kvmalloc`
   hands the NULL on now and `contigmalloc` refuses anything above 2 GiB, so the ioctl returns ENOMEM. Host test
   `t_alloc_refused`, not run on hardware.
+- Every GPU context of a process is closed when it closes the device. i915 reserves the id when a context is made and
+  stores the context at its first use, and FreeBSD's `xa_for_each` ended at an id that was only reserved. The used
+  contexts behind it stayed open for good, with their memory and a pointer to the freed file, and a GPU hang in one of
+  them would have written through that pointer. The loop passes over reserved entries now, as on Linux. FreeBSD's own
+  tree still has the fault. Host test `t_xa_for_each`, not run on hardware.
 
 ## Unreleased (plugin, booted: N-384, 2026-11-26)
 
