@@ -157,6 +157,13 @@ Versions are the kext's `CFBundleVersion`. "Booted" means the version ran on the
   allocator with preemption off, with the largest size. Borrowing is an idea of bayernliga123's fork, which returns NULL
   when nothing is left. Here such a call still tries `IOMalloc`, because i915's `active_instance()` does not see a
   failed allocation. Host test `t_nowait_lend`, not run on hardware.
+- Timers no longer leak. `callout_init` allocated an XNU thread call (128 bytes) that nothing freed, and every GPU
+  request sets up a watchdog timer, so each request left one behind. Callouts now wait in one sorted queue served by
+  one thread call, the way FreeBSD runs them, and a timer costs no allocation. The same change repairs three faults of
+  the old code: a timer moved from a long delay to a short one still fired at the later time, `callout_drain` could
+  return while the timer was about to run or had armed itself again, and `callout_stop` returned 0 for a timer that was
+  not armed, which `del_timer_sync` reports as an armed one. The leak was found by bayernliga123, whose fork also uses
+  one queue. Host test `t_callout`, not run on hardware.
 
 ## Unreleased (plugin, booted: N-384, 2026-11-26)
 
