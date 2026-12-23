@@ -254,7 +254,7 @@ Kexts and the plugin land in `~/src/XeGfx-build` (`OUTROOT`, `XEGFX_OUT`). `buil
 | `plugin/` | The Metal driver bundle: Metal API on Vulkan (ANV) |
 | `translator/` | The shader translator, Metal AIR to SPIR-V (a metal2vulkan fork) |
 | `userland/` | Patches and build scripts for libdrm, Mesa ANV and the Vulkan loader on macOS, and small Vulkan and Metal test tools |
-| `tools/` | `link.sh`, `kpi_check.py` (public KPIs only), `shadow_check.py`, `install.sh`, `igfx/` (panel and EDID checks) |
+| `tools/` | `link.sh`, `kpi_check.py` (public KPIs only), `shadow_check.py`, `install.sh`, `igfx/` (panel and EDID checks, `igfx_timeline.py` for boot logs) |
 | `build/` | The build scripts above |
 | `docs/` | One design note per shim area (`xg_*.md`) and [HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md) |
 

@@ -1,0 +1,8 @@
+# fixture: lines of a public Linux dmesg (the kernel i915 driver on the same machine type), none from our driver
+[    4.181776] i915 0000:00:02.0: [drm] Found meteorlake (device ID 7d67) integrated display version 14.00 stepping D0
+[    4.280054] i915 0000:00:02.0: [drm] GT1: HuC firmware i915/mtl_huc_gsc.bin version 8.5.4
+[    4.301801] i915 0000:00:02.0: [drm] GT1: HuC: authenticated for clear media
+[    4.420000] i915 0000:00:02.0: [drm] GT0: GuC firmware i915/mtl_guc_70.bin version 70.53.0
+[    4.460739] i915 0000:00:02.0: [drm] GT0: GUC: submission enabled
+[    4.460800] i915 0000:00:02.0: [drm] GT0: GUC: SLPC enabled
+[    4.461000] [drm] Initialized i915 1.6.0 for 0000:00:02.0 on minor 0

@@ -1,0 +1,19 @@
+# fixture: the same lines as good_full.log with ISO stamps, as a macOS log show dump prints them. The stamps are made up, and some lines have none on purpose (two console lines and the context line).
+2026-11-30 18:30:01.020 Df kernel[0:7d5] xegfx: vm: vmap selftest 0
+2026-11-30 18:30:01.050 Df kernel[0:7d5] xegfx: iGPU 8086:7d67 stolen base 0x0 size 0 MiB (unused: i915 reads GGC/LMEMBAR on this IP)
+2026-11-30 18:30:01.052 Df kernel[0:7d5] xegfx: no IOMMU, DMA addresses are physical
+drmn0: [drm] xegfx: display left alone (compat.linuxkpi.i915_xegfx_no_display)
+drmn0: [drm] Skipping GT1 (Standalone Media GT) - MEI driver not available on FreeBSD
+2026-11-30 18:30:01.070 Df kernel[0:7d5] drmn0: [drm] xegfx: stolen allocator starts at 0xfa0000, after the boot framebuffer
+2026-11-30 18:30:02.310 Df kernel[0:7d5] drmn0: successfully loaded firmware image 'i915/mtl_guc_70.bin'
+2026-11-30 18:30:02.335 Df kernel[0:7d5] drmn0: [drm] GT0: GuC firmware i915/mtl_guc_70.bin version 70.53.0
+2026-11-30 18:30:02.690 Df kernel[0:7d5] drmn0: [drm] GT0: GUC: submission enabled
+2026-11-30 18:30:02.691 Df kernel[0:7d5] drmn0: [drm] GT0: GUC: SLPC enabled
+2026-11-30 18:30:02.692 Df kernel[0:7d5] drmn0: [drm] GT0: GUC: RC enabled
+<6>[drm] Initialized i915 1.6.0 for drmn0 on minor 0
+2026-11-30 18:30:02.801 Df kernel[0:7d5] XeGfx: ran 57 sysinit_set entries
+2026-11-30 18:30:03.402 Df kernel[0:7d5] xegfx: gtawake 2 held on 1 GTs
+2026-11-30 18:30:04.100 Df kernel[0:7d5] (XeGfxIntelFB) XeGfxIntelFB: boot guard: start 1 without WindowServer so far (off after 2)
+2026-11-30 18:30:04.620 Df kernel[0:7d5] (XeGfxIntelFB) XeGfxIntelFB: refresh measured 120.03 Hz, reported 120.03 Hz
+2026-11-30 18:30:12.230 Df kernel[0:7d5] (XeGfxAccel) NMXAccel: Intel accelerator over XeGfx: watching for NMIntelFB (head 4); register with sysctl debug.nvaccelfb=1
+2026-11-30 18:30:19.800 Df kernel[0:7d5] (XeGfxAccel) NMXAccel: iop: K6 transaction #0 (head 4 #0) on the panel: 2560x1600 pitch 10240 from the IOSurface's memory - 64 samples: nonzero 0 varied 0

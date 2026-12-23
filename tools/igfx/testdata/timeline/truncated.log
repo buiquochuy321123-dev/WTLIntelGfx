@@ -1,0 +1,9 @@
+# fixture: lines of public logs of Meteor Lake boots with XeGfx (iGPU 7d67). The stamps are made up, in the [ seconds ] style (good_iso.log has the ISO style).
+[    1.020] xegfx: vm: vmap selftest 0
+[    1.050] xegfx: iGPU 8086:7d67 stolen base 0x0 size 0 MiB (unused: i915 reads GGC/LMEMBAR on this IP)
+[    1.052] xegfx: no IOMMU, DMA addresses are physical
+[    1.061] drmn0: [drm] xegfx: display left alone (compat.linuxkpi.i915_xegfx_no_display)
+[    1.062] drmn0: [drm] Skipping GT1 (Standalone Media GT) - MEI driver not available on FreeBSD
+[    1.070] drmn0: [drm] xegfx: stolen allocator starts at 0xfa0000, after the boot framebuffer
+[    2.310] drmn0: successfully loaded firmware image 'i915/mtl_guc_70.bin'
+[    2.335] drmn0: [drm] GT0: GuC firmware i915/mtl_guc_70.b

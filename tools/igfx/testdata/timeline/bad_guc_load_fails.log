@@ -1,0 +1,12 @@
+# fixture: synthetic. The lines are the ones the shim and i915 print when the GuC image cannot be loaded.
+[    1.020] xegfx: vm: vmap selftest 0
+[    1.050] xegfx: iGPU 8086:7d67 stolen base 0x0 size 0 MiB (unused: i915 reads GGC/LMEMBAR on this IP)
+[    1.052] xegfx: no IOMMU, DMA addresses are physical
+[    1.061] drmn0: [drm] xegfx: display left alone (compat.linuxkpi.i915_xegfx_no_display)
+[    1.070] drmn0: [drm] xegfx: stolen allocator starts at 0xfa0000, after the boot framebuffer
+[    2.310] xegfx: could not load firmware image i915/mtl_guc_70.bin, error 2
+[    2.311] drmn0: [drm] GT0: GuC firmware i915/mtl_guc_70.bin: fetch failed -ENOENT
+[    2.340] drmn0: [drm] *ERROR* GT0: GuC initialization failed -ENOENT
+[    2.420] drmn0: [drm] *ERROR* Failed to initialize GPU, declaring it wedged!
+[    2.760] <6>[drm] Initialized i915 1.6.0 for drmn0 on minor 0
+[    2.801] XeGfx: ran 57 sysinit_set entries
