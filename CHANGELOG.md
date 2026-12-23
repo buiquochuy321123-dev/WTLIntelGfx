@@ -46,8 +46,7 @@ Versions are the kext's `CFBundleVersion`. "Booted" means the version ran on the
   Not run on hardware.
 - The arrays that `xg_map_ranges` builds for a GEM mapping come from `kvcalloc`, not `kcalloc`, so a large mapping
   no longer needs contiguous memory. Mountainatic/ArrowWhatever reported such failures after a long uptime.
-  If that allocation itself fails, the shim now panics (`M_WAITOK`) where it used to return `-ENOMEM`; this is much
-  rarer than the old contiguous-memory failure. Not run on hardware.
+  If that allocation itself fails, the mapping still returns `-ENOMEM`. Not run on hardware.
 - NMIntelFB sets `IOFBDependentID` and `IOFBDependentIndex` before `IOFramebuffer::start`. IOGraphics looks up the
   shared controller in `start`; with the property set afterwards the controller stayed null until the first open, and
   a power change queued at boot could fault on it (NullMoth's nvidia-macos-driver issue 555 shows the panic on other
