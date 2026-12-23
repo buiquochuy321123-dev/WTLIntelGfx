@@ -136,6 +136,11 @@ Versions are the kext's `CFBundleVersion`. "Booted" means the version ran on the
   opens it with `O_EXCL` and `O_NOFOLLOW`, so a link placed there cannot make WindowServer write to another file. The
   Intel Metal device name comes from a PCI device of the display class, not from the first Intel device with a model
   property. Not compiled, not run on hardware.
+- Destroying a DRM syncobj handle twice no longer panics the machine. `idr_remove` panicked for an id that is not
+  allocated, and `drm_syncobj_destroy` gives it the handle from the ioctl as it comes, so any process that can open a
+  render node could stop the Mac. It returns NULL now, as on Linux, and the second destroy gets EINVAL. This is
+  FreeBSD's fix de87d1678ddc by Emmanuel Vadot, which is newer than the tree the kext is built from. Host test
+  `t_idr_remove`, not run on hardware.
 
 ## Unreleased (plugin, booted: N-384, 2026-11-26)
 
