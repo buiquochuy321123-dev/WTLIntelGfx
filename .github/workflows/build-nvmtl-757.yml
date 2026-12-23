@@ -8,7 +8,7 @@ on:
 
 jobs:
   build-plugin:
-    runs-on: macos-15
+    runs-on: macos-14
     timeout-minutes: 15
 
     steps:
@@ -36,7 +36,7 @@ jobs:
             0016-local-agdc-planescaler-bgra-and-nvmtl-live-telemetry.patch \
             0017-local-ro-hostptr-dirty-opt-resolve-and-desc-recycle.patch \
             0018-local-ws-only-arena-hc-bpark-desc-recycle-submitahead.patch; do
-            echo "=== Applying plugin/* from $name ==="
+            ls -d /Applications/Xcode*.app || true; sw_vers; echo "=== Applying plugin/* from $name ==="
             git apply --include='plugin/*' "$PDIR/$name"
           done
           echo "Applied all plugin patches cleanly!"
