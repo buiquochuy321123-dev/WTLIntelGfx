@@ -8,7 +8,7 @@ on:
 
 jobs:
   build-plugin:
-    runs-on: macos-14
+    runs-on: macos-26
     timeout-minutes: 15
 
     steps:
@@ -36,7 +36,7 @@ jobs:
             0016-local-agdc-planescaler-bgra-and-nvmtl-live-telemetry.patch \
             0017-local-ro-hostptr-dirty-opt-resolve-and-desc-recycle.patch \
             0018-local-ws-only-arena-hc-bpark-desc-recycle-submitahead.patch; do
-            ls -d /Applications/Xcode*.app || true; sw_vers; echo "=== Applying plugin/* from $name ==="
+            echo "=== Applying plugin/* from $name ==="
             git apply --include='plugin/*' "$PDIR/$name"
           done
           echo "Applied all plugin patches cleanly!"
@@ -54,7 +54,7 @@ jobs:
           // to date: end the physical pass, copy the target into it, resume with LOAD. After jxy333967's patch; xe-live bit 8192 = old way
           - (void)nvmtlBarrierRefreshSnap {
               BOOL plain = _begun && _cb->_c.in_rp && _snap && _target && _ps && !_passDepth && !_pass.ds && _passSamples <= 1 && !_resolve
-                  && !_visBuf && !_target->_parent && !_target->_viewParent && !_target->_baseLevel && !_target->_baseSlice
+                  && !_visBuf && !_visActive && !_target->_parent && !_target->_viewParent && !_target->_baseLevel && !_target->_baseSlice
                   && !_pass.col_level[0] && !_pass.col_layer[0] && !_cb->_c.self_tex && !(nvmtl_xe_live_mask_r(1) & 8192);
               for (unsigned i = 1; plain && i < NVMTL_NCOL; i++) if (_pass.col[i]) plain = NO;
               nvk_image *t = plain ? [_target nvi] : NULL, *sn = plain ? [_snap nvi] : NULL;
